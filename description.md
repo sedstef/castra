@@ -1,4 +1,19 @@
-<!-- pandoc description.md -o description.pdf -V geometry:margin=2cm -V colorlinks=true -->
+<!-- pandoc description.md -o description.pdf -->
+
+---
+author: Stefan Sedelmaier BSc
+title-meta: Scalable and Secure On-Demand CI Infrastructure with MicroK8s and Jenkins
+papersize: a4
+geometry: margin=2cm
+colorlinks: true
+header-includes: |
+  \usepackage{fancyhdr}
+  \pagestyle{fancy}
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \fancyfoot[L]{Stefan Sedelmaier BSc}
+  \fancyfoot[R]{\thepage}
+---
 # Scalable and Secure On-Demand CI Infrastructure with MicroK8s and Jenkins
 
 ## Goals
