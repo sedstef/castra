@@ -4,12 +4,15 @@
 ## Goals
 
 The goal is a secure, scalable and cost-efficient CI infrastructure that is created on demand with a single Ansible command on Hetzner and torn down completely by a second playbook.
-The playbooks provision the hosts, install a MicroK8s cluster and deploy Jenkins, SonarQube and Authentik for central authentication.
+Additional nodes can be added to scale the capacity for build agents.
+The setup playbook provisions the hosts, installs a MicroK8s cluster and deploys Jenkins, SonarQube and Authentik for central authentication.
 The Jenkins controller image contains pinned plugins and configuration-as-code; the controller only orchestrates, while short-lived agents run as Kubernetes pods.
 Jenkins builds the three Petclinix implementations (Java, PHP, Rust, https://petclinix.tech) with 4 layers: compile, test, structure (e.g. ArchUnit, Deptrac) and code quality (SonarQube).
+If no suitable tool exists for a language and layer, such as a structure tool for Rust, this is documented in the report as a limitation of this kind of CI.
 
-**State and backup:** Only the domain, a static IPv4 address with its DNS record and a Hetzner volume holding the live state are permanent.
-Encrypted backups are uploaded to Google Drive before each tear-down, and a Kubernetes job restores them onto an empty volume.
+**State and backup:** Only the domain, a static IPv4 address with its DNS record and a Hetzner volume remain permanent on Hetzner.
+The volume holds the live state, including the TLS certificates, which are reused on each setup to avoid the Let's Encrypt rate limits.
+Encrypted backups are uploaded to Google Drive before each tear-down, and in case the volume is lost, a Kubernetes job restores them onto a new volume.
 
 **Security:** All secrets are handled with Ansible Vault; there are no secrets in the repository.
 A firewall, Kubernetes RBAC and network policies are used, and Jenkins agents run as unprivileged pods.
