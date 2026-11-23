@@ -1,8 +1,9 @@
-<!-- pandoc description.md -o description.pdf -->
 
 ---
+# pandoc description.md -o description.pdf
+
 author: Stefan Sedelmaier BSc
-title-meta: Scalable and Secure On-Demand CI Infrastructure with MicroK8s and Jenkins
+title-meta: "Castra: Scalable and Secure On-Demand CI Infrastructure with MicroK8s and Jenkins"
 papersize: a4
 geometry: margin=2cm
 colorlinks: true
@@ -14,8 +15,10 @@ header-includes: |
   \fancyfoot[L]{Stefan Sedelmaier BSc}
   \fancyfoot[R]{\thepage}
 ---
-# Scalable and Secure On-Demand CI Infrastructure with MicroK8s and Jenkins
+# Castra: Scalable and Secure On-Demand CI Infrastructure with MicroK8s and Jenkins
 
+> Castra, the fortified camps that Roman legions built the same way at every stop on a march and took down again when they moved on (Polybius, Histories 6.27–42; Josephus, The Jewish War 3.76–93).
+ 
 ## Goals
 
 The goal is a secure, scalable and cost-efficient CI infrastructure that is created on demand with a single Ansible command on Hetzner and torn down completely by a second playbook.
