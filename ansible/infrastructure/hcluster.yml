@@ -1,0 +1,137 @@
+---
+- name: Provision Hetzner Cloud hosts
+  hosts: localhost
+  gather_facts: no
+
+  environment:
+    HCLOUD_TOKEN: "{{ hcloud_token | default('') }}"
+
+  tasks:
+    - name: Load Hetzner API token from .env
+      ansible.builtin.set_fact:
+        hcloud_token: "{{ (lookup('file', playbook_dir + '/../../.env') | regex_search('HCLOUD_TOKEN=(.*)', '\\1'))[0] | trim }}"
+      no_log: true
+
+    - name: Register local SSH key on Hetzner Cloud
+      hetzner.hcloud.ssh_key:
+        name: ims-ci@hetzner
+        public_key: "{{ lookup('file', '~/.ssh/ims-ci@hetzner.pub') }}"
+
+    - name: Create the IPv4 primary IP for the control plane
+      hetzner.hcloud.primary_ip:
+        name: ims-ci-primary-ip
+        location: fsn1
+        type: ipv4
+        # keep the IP across cluster rebuilds so DNS for ims-ci.sedelmaier.at stays valid
+        delete_protection: true
+        state: present
+
+    - name: Create control plane server
+      hetzner.hcloud.server:
+        location: fsn1
+        name: controlplane
+        server_type: cpx22 # 2 VCPU, 4GB RAM
+        image: ubuntu-26.04
+        ipv4: ims-ci-primary-ip
+        ssh_keys:
+          - ims-ci@hetzner
+        state: started
+      register: control_plane
+
+    - name: Add control plane to inventory
+      add_host:
+        name: "{{ control_plane.hcloud_server.ipv4_address }}"
+        groups: control_planes
+        ansible_user: root
+        ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
+
+    - name: Create apps server
+      hetzner.hcloud.server:
+        location: fsn1
+        name: apps
+        server_type: cpx22 # 2 VCPU, 4GB RAM - hosts jenkins-controller + sonarqube
+        image: ubuntu-26.04
+        enable_ipv4: true
+        ssh_keys:
+          - ims-ci@hetzner
+        state: started
+      register: apps_node
+
+    # A standalone resource, like the primary IP: it isn't deleted with the
+    # server (Hetzner auto-detaches volumes when their server is removed),
+    # so re-running site.yml just re-attaches the same disk - SonarQube's and
+    # Jenkins' data survive a full cluster rebuild without any backup/restore
+    # step. Sized for the toy Java case studies in PLAN.md; bump `size` if
+    # SonarQube's analysis history or Jenkins' build artifacts outgrow it -
+    # growing the volume is cheap and doesn't need recreating it.
+    - name: Create/attach the persistent state Volume on the apps node
+      hetzner.hcloud.volume:
+        name: ims-ci-state
+        server: apps
+        size: 10
+        format: ext4
+        delete_protection: true
+        state: present
+      register: state_volume
+
+    - name: Add apps node to inventory
+      add_host:
+        name: "{{ apps_node.hcloud_server.ipv4_address }}"
+        groups: worker_nodes
+        ansible_user: root
+        ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
+        state_volume_device: "/dev/disk/by-id/scsi-0HC_Volume_{{ state_volume.hcloud_volume.id }}"
+
+    - name: Create dedicated Jenkins agents server
+      hetzner.hcloud.server:
+        location: fsn1
+        name: agents
+        server_type: cpx12 # 1 VCPU, 2GB RAM - dedicated so dynamic build-agent pods don't compete with jenkins-controller/sonarqube
+        image: ubuntu-26.04
+        enable_ipv4: true
+        ssh_keys:
+          - ims-ci@hetzner
+        state: started
+      register: agents_node
+
+    - name: Add agents node to inventory
+      add_host:
+        name: "{{ agents_node.hcloud_server.ipv4_address }}"
+        groups: worker_nodes
+        ansible_user: root
+        ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
+
+    - name: Wait for sshd on all nodes
+      ansible.builtin.wait_for:
+        host: "{{ item }}"
+        port: 22
+        search_regex: OpenSSH
+        timeout: 300
+      loop: "{{ node_ips }}"
+
+    # sshd can accept connections slightly before host keys are served, so retry
+    - name: Scan node host keys
+      ansible.builtin.command:
+        argv: [ssh-keyscan, -T, "10", "{{ item }}"]
+      register: host_keys
+      until: host_keys.rc == 0 and host_keys.stdout | length > 0
+      retries: 10
+      delay: 5
+      changed_when: false
+      loop: "{{ node_ips }}"
+
+    - name: Add node host keys to known_hosts
+      ansible.builtin.known_hosts:
+        path: ~/.ssh/known_hosts
+        name: "{{ item.item }}"
+        key: "{{ item.stdout }}"
+        state: present
+      loop: "{{ host_keys.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+  vars:
+    node_ips:
+      - "{{ control_plane.hcloud_server.ipv4_address }}"
+      - "{{ apps_node.hcloud_server.ipv4_address }}"
+      - "{{ agents_node.hcloud_server.ipv4_address }}"

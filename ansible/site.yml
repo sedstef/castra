@@ -1,0 +1,4 @@
+---
+# Provisions two Hetzner Cloud hosts.
+
+- import_playbook: infrastructure/hcluster.yml

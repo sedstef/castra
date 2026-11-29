@@ -1,0 +1,30 @@
+---
+# Deletes all Hetzner Cloud servers. The reserved primary IP, the registered
+# SSH key and the ims-ci-state Volume are kept: the IP so re-running site.yml
+# gives back the same address (needed for the ims-ci.sedelmaier.at DNS
+# record), the volume so SonarQube/Jenkins state survives the rebuild - see
+# README "Persistent state (SonarQube/Jenkins)". Hetzner auto-detaches
+# volumes when their server is deleted, so nothing extra is needed here.
+
+- name: Delete all Hetzner Cloud servers
+  hosts: localhost
+  gather_facts: no
+
+  environment:
+    HCLOUD_TOKEN: "{{ hcloud_token | default('') }}"
+
+  tasks:
+    - name: Load Hetzner API token from .env
+      ansible.builtin.set_fact:
+        hcloud_token: "{{ (lookup('file', playbook_dir + '/../.env') | regex_search('HCLOUD_TOKEN=(.*)', '\\1'))[0] | trim }}"
+      no_log: true
+
+    - name: Fetch all servers from Hetzner Cloud
+      hetzner.hcloud.hcloud_server_info:
+      register: server_info
+
+    - name: Delete all servers
+      loop: "{{ server_info.hcloud_server_info }}"
+      hetzner.hcloud.hcloud_server:
+        name: "{{ item.name }}"
+        state: absent

@@ -1,0 +1,10 @@
+---
+collections:
+  # >=7.0.0 vendors its own hcloud SDK, avoiding version skew with a
+  # separately pip-installed hcloud package (older releases relied on that
+  # package and broke once it moved from `datacenter` to `location`).
+  - name: hetzner.hcloud
+    version: ">=7.0.0"
+  - name: kubernetes.core
+  - name: community.general
+  - name: ansible.posix
