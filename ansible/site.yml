@@ -1,4 +1,17 @@
 ---
-# Provisions two Hetzner Cloud hosts.
+# Provisions three Hetzner Cloud hosts (control plane, apps, agents) and joins
+# them into a MicroK8s cluster.
 
 - import_playbook: infrastructure/hcluster.yml
+
+- name: Configure the control plane
+  hosts: control_planes
+  roles:
+    - microk8s
+    - controlplane
+
+- name: Join the worker nodes
+  hosts: worker_nodes
+  roles:
+    - microk8s
+    - worker

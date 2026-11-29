@@ -1,0 +1,5 @@
+---
+- name: Join microk8s cluster
+  ansible.builtin.shell: "microk8s join {{ hostvars['K8S_TOKEN_HOLDER']['token'].urls[0] }} --worker"
+  args:
+    creates: /var/snap/microk8s/current/var/lock/clustered.lock

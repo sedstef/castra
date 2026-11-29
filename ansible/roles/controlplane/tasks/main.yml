@@ -1,0 +1,26 @@
+---
+- name: Enable required microk8s addons
+  ansible.builtin.command: "microk8s enable {{ item }}"
+  loop:
+    - dns
+    - ingress
+    - cert-manager
+    - registry
+  register: addon_result
+  changed_when: "'already enabled' not in addon_result.stdout"
+
+- include_tasks: microk8s_token.yml
+
+- name: Create local kubeconfig on the control plane
+  ansible.builtin.shell: |
+    mkdir -p ~/.kube
+    microk8s config > ~/.kube/config
+    sed -i 's/microk8s/ims-ci/' ~/.kube/config
+  args:
+    creates: ~/.kube/config
+
+- name: Fetch kubeconfig to the ansible controller
+  ansible.builtin.fetch:
+    src: /root/.kube/config
+    dest: ~/.kube/ims-ci@hetzner.yaml
+    flat: yes

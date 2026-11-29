@@ -1,0 +1,56 @@
+---
+- name: Ensure snapd is installed
+  ansible.builtin.apt:
+    name: snapd
+    state: present
+    update_cache: true
+
+- name: Wait for snapd to finish its initial seeding
+  ansible.builtin.command: snap wait system seed.loaded
+  changed_when: false
+
+- name: Install microk8s
+  community.general.snap:
+    classic: true
+    name:
+      - microk8s
+    # pin to a known-good release track instead of latest/stable, which has
+    # shipped a containerd build that panics on start ("concurrent map read
+    # and map write" during plugin init)
+    channel: "1.31/stable"
+    state: present
+  register: microk8s_install
+  # snap store lookups can transiently fail right after a fresh server boots
+  # (DNS/network not fully settled yet), independent of a valid channel
+  until: microk8s_install is succeeded
+  retries: 5
+  delay: 15
+
+- name: Wait for microk8s to be ready
+  ansible.builtin.command: microk8s status --wait-ready
+  changed_when: false
+
+- name: Keep SNAP_* env vars across microk8s's internal sudo re-exec
+  # microk8s's wrapper scripts run privileged subcommands (e.g. `microk8s
+  # join`) via `sudo -E`, but stock sudoers doesn't grant env preservation,
+  # so SNAP_DATA silently becomes unset even though we're already root
+  # (upstream bug, still present in every published stable track).
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/microk8s-env
+    mode: "0440"
+    validate: "visudo -cf %s"
+    content: |
+      Defaults env_keep += "SNAP SNAP_ARCH SNAP_COMMON SNAP_CONTEXT SNAP_COOKIE SNAP_DATA SNAP_EUID SNAP_EGID SNAP_GID SNAP_INSTANCE_KEY SNAP_INSTANCE_NAME SNAP_LIBRARY_PATH SNAP_NAME SNAP_REAL_HOME SNAP_REEXEC SNAP_REVISION SNAP_UID SNAP_USER_COMMON SNAP_USER_DATA SNAP_VERSION"
+      # microk8s's snapcraft.yaml also sets these non-SNAP_-prefixed vars for
+      # every invocation (REAL_PATH etc. capture the pre-confinement PATH so
+      # use_snap_env() can rebuild it). openssl.wrapper runs under `set -eu`
+      # and dereferences REAL_PATH unconditionally, so losing it here isn't
+      # a silent empty-string fallback -- it's a hard crash.
+      Defaults env_keep += "REAL_PATH REAL_LD_LIBRARY_PATH REAL_PYTHONPATH SNAPCRAFT_ARCH_TRIPLET"
+      # sudo's built-in env_delete blocklist (LD_*, PYTHONPATH, ...) strips
+      # these regardless of env_keep or explicit VAR=value args, which is
+      # exactly what microk8s's run_with_sudo() passes them as -- breaking
+      # openssl.wrapper (needs LD_LIBRARY_PATH) and the python wrappers
+      # (need PYTHONPATH). Safe to disable here: single-purpose, root-only,
+      # disposable automation host, not a shared multi-user system.
+      Defaults env_delete = "NOT_A_REAL_ENV_VAR"

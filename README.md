@@ -1,10 +1,10 @@
 # IMS-CI Infrastructure
 
-Minimal, disposable Kubernetes cluster on Hetzner Cloud, provisioned with Ansible.
+Minimal, disposable Kubernetes cluster on Hetzner Cloud, provisioned with Ansible and running MicroK8s.
 
 This is the infrastructure bootstrap for the project work.
 
-- `ansible/` — provisions three Hetzner Cloud servers.
+- `ansible/` — provisions three Hetzner Cloud servers and joins them into a MicroK8s cluster
 - `docs/` — detailed reference documentation
 
 **Principle: disposable.**
@@ -52,9 +52,47 @@ This will:
 2. Create three Ubuntu 26.04 servers: `controlplane` (`cpx22`),
    `apps` (`cpx22`, hosts jenkins-controller + sonarqube)
    and `agents` (`cpx12`, dedicated to dynamic build-agent pods).
-   Create (or re-attach, on a rebuild) the `ims-ci-state` Volume on `apps` - see "Persistent state (SonarQube/Jenkins)".
+   Create (or re-attach, on a rebuild) the `ims-ci-state` Volume on `apps`.
+3. Wait for SSH on all three servers and add their host keys to `~/.ssh/known_hosts`.
+4. Install MicroK8s (snap, pinned to the `1.31/stable` track) on all three servers.
+5. Enable the `dns`, `ingress`, `cert-manager` and `registry` addons on the control plane.
+6. Create a join token on the control plane and join `apps` and `agents` to the cluster as worker nodes.
+7. Fetch the kubeconfig to `~/.kube/ims-ci@hetzner.yaml`.
 
-After the first run, look up the control plane's IP and point the DNS record at it:
+## MicroK8s cluster
+
+The cluster is set up by three roles under `ansible/roles/`:
+
+- `microk8s` (all nodes) — installs `snapd` and the `microk8s` snap, then waits until it reports ready.
+  The snap is pinned to `1.31/stable`, because `latest/stable` has shipped a containerd build that panics on start.
+  The install is retried, since snap store lookups can fail while a freshly booted server's network is still settling.
+  The role also adds `/etc/sudoers.d/microk8s-env`: MicroK8s's wrapper scripts re-run themselves via `sudo -E`,
+  and stock sudoers drops the `SNAP_*`/`LD_LIBRARY_PATH`/`PYTHONPATH` variables they rely on, which breaks `microk8s join`.
+- `controlplane` (control plane only) — enables the addons, creates a join token via `microk8s add-node --token-ttl 300`
+  (reusable for 5 minutes, so both workers can join with it), writes a kubeconfig and fetches it to the Ansible controller.
+- `worker` (`apps` and `agents`) — runs `microk8s join … --worker`.
+  The join is skipped if the node is already clustered, so re-running the playbook is safe.
+
+The control plane is the only node running the Kubernetes control plane (API server, datastore);
+`apps` and `agents` are pure worker nodes.
+The fetched kubeconfig points at the control plane's reserved primary IP and names the cluster `ims-ci`.
+
+Check the cluster:
+
+```
+kubectl --kubeconfig ~/.kube/ims-ci@hetzner.yaml get nodes -o wide
+```
+
+All three nodes should report `Ready`.
+To debug on a node directly, SSH in and use MicroK8s's own CLI:
+
+```
+ssh -i ~/.ssh/ims-ci@hetzner root@<node-ip>
+microk8s status
+microk8s kubectl get pods -A
+```
+
+After the first run, look up the control plane's IP (`INTERNAL-IP` of the `controlplane` node) and point the DNS record at it:
 
 ```
 kubectl --kubeconfig ~/.kube/ims-ci@hetzner.yaml get nodes -o wide
@@ -69,6 +107,6 @@ so certificate issuance will only succeed once `ims-ci.sedelmaier.at` resolves t
 ansible-playbook ansible/delete_site.yml
 ```
 
-This deletes all servers.
+This deletes all servers, and with them the MicroK8s cluster.
 The primary IP, the SSH key and the `ims-ci-state` Volume are kept,
-so re-running `ansible/site.yml` recreates the cluster under the same IP address..
+so re-running `ansible/site.yml` recreates the cluster under the same IP address.

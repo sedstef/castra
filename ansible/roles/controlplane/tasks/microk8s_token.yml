@@ -1,0 +1,10 @@
+---
+- name: Create microk8s join token for the worker node
+  ansible.builtin.command: microk8s add-node --token-ttl 300 --format json
+  register: k8s_token
+  changed_when: false
+
+- name: Store join token on a dummy host for the worker play
+  add_host:
+    name: K8S_TOKEN_HOLDER
+    token: "{{ k8s_token.stdout | from_json }}"
