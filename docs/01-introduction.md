@@ -18,3 +18,8 @@ This project uses only the existing 4 layers; layer 5, including LLM-based CodeQ
 ## Structure of this Report
 
 <!-- TODO: one sentence per chapter once the chapters exist -->
+<!-- NOTES:
+- 02 Infrastructure Provisioning: Hetzner servers, persistent resources, teardown
+- 03 Kubernetes Cluster: MicroK8s install, addons, join, access
+- TODO: Jenkins, SonarQube, Authentik, pipelines, evaluation
+-->
