@@ -73,6 +73,14 @@ spec:
       labels:
         app.kubernetes.io/name: authentik-postgres
     spec:
+      # Start directly as the image's postgres user instead of root. As root,
+      # the entrypoint drops privileges with gosu, which hangs at 100% CPU on
+      # these nodes (setuid via Go's all-threads syscall never returns).
+      # The data directory is prepared with this owner by role state_volume.
+      securityContext:
+        runAsUser: {{ postgres_uid }}
+        runAsGroup: {{ postgres_uid }}
+        runAsNonRoot: true
       containers:
         - name: postgres
           image: {{ authentik_postgres_image }}
@@ -87,8 +95,7 @@ spec:
                   name: authentik-config
                   key: AUTHENTIK_POSTGRESQL__PASSWORD
             # Postgres 18 images default to a major-version specific PGDATA;
-            # set it explicitly so the mount below always matches. The
-            # entrypoint chowns this directory to the postgres user.
+            # set it explicitly so the mount below always matches.
             - name: PGDATA
               value: /var/lib/postgresql/18/docker
           ports:

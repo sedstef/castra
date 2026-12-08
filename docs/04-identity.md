@@ -19,6 +19,7 @@
 
 - role `authentik`, runs on `localhost` against the fetched kubeconfig (`kubernetes.core`)
 - official Helm chart `goauthentik/authentik`, version + image digest pinned in `ansible/group_vars/all/vars.yml`
+  - pulled as OCI artifact (`oci://ghcr.io/goauthentik/helm-charts/authentik`) -> no `helm repo add`, independent of the local Helm repo config
   - since 2025.10 no Redis needed -> only server, worker, Postgres
   - Bitnami Postgres subchart not used (Bitnami images no longer freely maintained, no clean digest pin)
   - own Postgres StatefulSet, official image pinned by digest

@@ -61,7 +61,7 @@ This will:
    and `agents` (`cpx12`, dedicated to dynamic build-agent pods).
    Create (or re-attach, on a rebuild) the `ims-ci-state` Volume on `apps`.
 3. Wait for SSH on all three servers and add their host keys to `~/.ssh/known_hosts`.
-4. Install MicroK8s (snap, pinned to the `1.31/stable` track) on all three servers.
+4. Install MicroK8s (snap, pinned to the `1.35/stable` track) on all three servers.
 5. Enable the `dns`, `ingress`, `cert-manager` and `registry` addons on the control plane.
 6. Create a join token on the control plane and join `apps` and `agents` to the cluster as worker nodes.
 7. Fetch the kubeconfig to `~/.kube/ims-ci@hetzner.yaml`.
@@ -73,7 +73,8 @@ This will:
 The cluster is set up by three roles under `ansible/roles/`:
 
 - `microk8s` (all nodes) — installs `snapd` and the `microk8s` snap, then waits until it reports ready.
-  The snap is pinned to `1.31/stable`, because `latest/stable` has shipped a containerd build that panics on start.
+  The snap is pinned to `1.35/stable`, because `latest/stable` has shipped a containerd build that panics on start,
+  and 1.31 doesn't work on Ubuntu 26.04: its containerd AppArmor profile blocks signals inside containers (see `docs/03-cluster.md`).
   The install is retried, since snap store lookups can fail while a freshly booted server's network is still settling.
   The role also adds `/etc/sudoers.d/microk8s-env`: MicroK8s's wrapper scripts re-run themselves via `sudo -E`,
   and stock sudoers drops the `SNAP_*`/`LD_LIBRARY_PATH`/`PYTHONPATH` variables they rely on, which breaks `microk8s join`.
@@ -110,6 +111,13 @@ kubectl --kubeconfig ~/.kube/ims-ci@hetzner.yaml get nodes -o wide
 cert-manager needs the DNS record in place to complete the HTTP-01 challenge,
 so certificate issuance will only succeed once `ims-ci.sedelmaier.at` resolves to the control plane's IP.
 
+To run Headlmap with clusterconfig
+```
+flatpak run --filesystem=~/.kube/ims-ci@hetzner.yaml:ro \
+  --env=KUBECONFIG=$HOME/.kube/ims-ci@hetzner.yaml \
+  io.kinvolk.Headlamp
+```
+
 ## Users (authentik)
 
 authentik is the central user management; Jenkins and SonarQube will log in through it.
@@ -145,6 +153,11 @@ User data lives in Postgres on the `ims-ci-state` Volume, so it survives a teard
 
 The certificate comes from `letsencrypt-staging` by default (browser warning) to avoid Let's Encrypt rate limits while iterating;
 set `cert_issuer: letsencrypt-prod` in `ansible/group_vars/all/vars.yml` once the setup is stable.
+
+## Usage
+After the playbook finish deployment all services should be up and running.
+Authentik runs at
+ https://auth.ims-ci.sedelmaier.at
 
 ## Teardown
 

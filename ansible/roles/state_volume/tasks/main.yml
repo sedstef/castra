@@ -14,9 +14,15 @@
     state: mounted
 
 - name: Create the service data directories on the state volume
+  # owned by the uid the service's container runs as (no root in the pods)
   ansible.builtin.file:
-    path: "{{ state_volume_mount }}/{{ item }}"
+    path: "{{ state_volume_mount }}/{{ item.dir }}"
     state: directory
+    owner: "{{ item.uid }}"
+    group: "{{ item.uid }}"
     mode: "0700"
   loop:
-    - authentik-postgres
+    - dir: authentik-postgres
+      uid: "{{ postgres_uid }}"
+  loop_control:
+    label: "{{ item.dir }}"
