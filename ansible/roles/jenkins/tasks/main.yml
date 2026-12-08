@@ -1,0 +1,54 @@
+---
+# Deploys a minimal Jenkins controller (Helm) with login via authentik (OIDC,
+# configured as code in templates/jenkins.yaml.j2). The OIDC client itself
+# is registered in authentik by the authentik role (blueprint castra-jenkins).
+
+- name: Create the Jenkins namespace
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ jenkins_namespace }}"
+
+- name: Create the secrets referenced by the JCasC config
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: jenkins-casc-secrets
+        namespace: "{{ jenkins_namespace }}"
+      type: Opaque
+      stringData:
+        oidc-client-secret: "{{ jenkins_oidc_client_secret }}"
+        escape-hatch-password: "{{ jenkins_escape_hatch_password }}"
+  no_log: true
+
+- name: Create the Jenkins home volume
+  kubernetes.core.k8s:
+    state: present
+    template: storage.yaml.j2
+
+- name: Deploy Jenkins
+  kubernetes.core.helm:
+    name: jenkins
+    # OCI reference: no `helm repo add`, independent of the local Helm config
+    chart_ref: oci://ghcr.io/jenkinsci/helm-charts/jenkins
+    chart_version: "{{ jenkins_chart_version }}"
+    release_namespace: "{{ jenkins_namespace }}"
+    values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
+    wait: true
+    # first start downloads and installs the plugins
+    wait_timeout: 15m
+
+- name: Wait until Jenkins answers through the ingress
+  ansible.builtin.uri:
+    url: "https://{{ jenkins_host }}/login"
+    status_code: [200, 403]
+  register: jenkins_health
+  until: jenkins_health is succeeded
+  retries: 30
+  delay: 10

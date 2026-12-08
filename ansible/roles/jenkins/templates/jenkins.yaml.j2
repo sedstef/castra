@@ -1,0 +1,47 @@
+# Jenkins Configuration as Code: authentication via authentik (OIDC) and
+# authorization by authentik group. Everything else (URL, Kubernetes cloud,
+# executors) comes from the Helm chart's default config, which leaves out
+# securityRealm/authorizationStrategy because they are defined here.
+#
+# ${...} placeholders are resolved by JCasC from the files of the
+# jenkins-casc-secrets Secret (mounted at /run/secrets/additional).
+jenkins:
+  securityRealm:
+    oic:
+      clientId: "{{ jenkins_oidc_client_id }}"
+      clientSecret: "${oidc-client-secret}"
+      serverConfiguration:
+        wellKnown:
+          wellKnownOpenIDConfigurationUrl: "https://{{ authentik_host }}/application/o/jenkins/.well-known/openid-configuration"
+          scopesOverride: "openid email profile"
+      userNameField: "preferred_username"
+      fullNameFieldName: "name"
+      emailFieldName: "email"
+      groupsFieldName: "groups"
+      logoutFromOpenidProvider: true
+      postLogoutRedirectUrl: "https://{{ jenkins_host }}/"
+      properties:
+        - "pkce"
+        # local emergency login at /login?from=... with user jenkins-escape,
+        # for when authentik is not reachable
+        - escapeHatch:
+            username: "jenkins-escape"
+            secret: "${escape-hatch-password}"
+            group: "{{ jenkins_admin_group }}"
+
+  authorizationStrategy:
+    globalMatrix:
+      entries:
+        - group:
+            name: "{{ jenkins_admin_group }}"
+            permissions:
+              - "Overall/Administer"
+        - group:
+            name: "{{ jenkins_developer_group }}"
+            permissions:
+              - "Overall/Read"
+              - "Job/Read"
+              - "Job/Build"
+              - "Job/Cancel"
+              - "Job/Workspace"
+              - "View/Read"

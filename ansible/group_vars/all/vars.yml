@@ -28,6 +28,9 @@ tls_state_secrets:
   - namespace: authentik
     name: authentik-tls
     certificate: authentik-tls
+  - namespace: jenkins
+    name: jenkins-tls
+    certificate: jenkins-tls
 
 # --- authentik -------------------------------------------------------------
 authentik_host: "auth.{{ ims_ci_domain }}"
@@ -42,3 +45,29 @@ postgres_uid: 70
 authentik_postgres_image: "docker.io/library/postgres:18.7-alpine3.24@sha256:7cfc08c81cabfd5aa1c0d7673bbabb76e87ec891e799f33cfe3ebc40e1f9e00e"
 # Vault-encrypted CSV of the users to pre-create, see users.example.csv.
 authentik_users_csv: "{{ playbook_dir }}/files/users.csv"
+
+# --- Jenkins ---------------------------------------------------------------
+jenkins_host: "jenkins.{{ ims_ci_domain }}"
+jenkins_namespace: jenkins
+# controller next to the state volume (JENKINS_HOME); build agents go to the
+# agents node later
+jenkins_node_name: apps
+jenkins_chart_version: "5.14.21"
+jenkins_image_tag: "2.580.3-jdk25@sha256:4d85f6cf5a8939647921564952d12a5a761f32a3bc520c2f4e5c3cafa7ea660f"
+# uid/gid of the jenkins user in the official image
+jenkins_uid: 1000
+# Pinned top-level plugins; dependencies are resolved by the plugin manager.
+# TODO: custom controller image with all plugins baked in (fully pinned).
+jenkins_plugins:
+  - kubernetes:4560.vc25b_83890c34
+  - workflow-aggregator:608.v67378e9d3db_1
+  - git:5.11.0
+  - configuration-as-code:2154.v69dc2305a_a_4a_
+  - oic-auth:4.737.vb_3d1a_0e7cf0b_
+  - matrix-auth:3.3
+# OIDC client registered in authentik (blueprint castra-jenkins)
+jenkins_oidc_client_id: jenkins
+# authentik groups and what they may do in Jenkins (JCasC globalMatrix);
+# only members of these groups can open the Jenkins application in authentik
+jenkins_admin_group: ci-admins
+jenkins_developer_group: ci-developers

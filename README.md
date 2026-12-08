@@ -67,6 +67,7 @@ This will:
 7. Fetch the kubeconfig to `~/.kube/ims-ci@hetzner.yaml`.
 8. Mount the `ims-ci-state` Volume at `/mnt/ims-ci-state` on `apps`.
 9. Create the Let's Encrypt ClusterIssuers and deploy authentik at `https://auth.ims-ci.sedelmaier.at`, with the users from `ansible/files/users.csv`.
+10. Deploy Jenkins at `https://jenkins.ims-ci.sedelmaier.at`, with login via authentik.
 
 ## MicroK8s cluster
 
@@ -177,6 +178,29 @@ without it, every rebuild would request a new certificate, and the sixth rebuild
 After the playbook finish deployment all services should be up and running.
 Authentik runs at
  https://auth.ims-ci.sedelmaier.at
+
+Jenkins runs at
+ https://jenkins.ims-ci.sedelmaier.at
+
+## Jenkins
+
+Login goes through authentik ("Log in" redirects there); there are no local Jenkins users.
+Access depends on the authentik groups (set in `users.csv`):
+
+| Group           | Jenkins permissions                                  |
+|-----------------|------------------------------------------------------|
+| `ci-admins`     | administrator                                        |
+| `ci-developers` | read, build, cancel and inspect jobs                 |
+| any other       | no access (authentik already refuses the login)      |
+
+The configuration is code: `ansible/roles/jenkins/templates/jenkins.yaml.j2` (Jenkins Configuration as Code) holds the authentication and the permissions,
+`ansible/roles/jenkins/templates/values.yaml.j2` the Helm values (plugins, resources, ingress).
+Change them and re-run `ansible/site.yml`; changes made in the Jenkins UI are overwritten on the next run.
+
+If authentik is down, log in with the emergency user `jenkins-escape` and the password `jenkins_escape_hatch_password` from the vault
+(`ansible-vault view ansible/group_vars/all/vault.yml`); it has administrator rights.
+
+`JENKINS_HOME` lives on the `ims-ci-state` Volume, so jobs and build history survive a teardown.
 
 ## Teardown
 

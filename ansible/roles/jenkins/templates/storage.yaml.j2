@@ -1,0 +1,38 @@
+# JENKINS_HOME on the ims-ci-state volume of the apps node (local
+# PersistentVolume, StorageClass from role local_storage), so jobs and build
+# history survive a cluster rebuild.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: jenkins-home
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-state
+  claimRef:
+    namespace: {{ jenkins_namespace }}
+    name: jenkins-home
+  local:
+    path: {{ state_volume_mount }}/jenkins-home
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: [{{ state_node_name }}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jenkins-home
+  namespace: {{ jenkins_namespace }}
+spec:
+  storageClassName: local-state
+  volumeName: jenkins-home
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi

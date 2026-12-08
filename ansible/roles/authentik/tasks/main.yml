@@ -63,19 +63,23 @@
     template: config-secret.yaml.j2
   no_log: true
 
-- name: Create the users blueprint secret
+- name: Create the blueprints secret
+  # A Secret, not a ConfigMap: the blueprints contain passwords and the OIDC
+  # client secrets. Mounted into the worker (values.yaml.j2), which picks up
+  # changes on its own.
   kubernetes.core.k8s:
     state: present
     definition:
       apiVersion: v1
       kind: Secret
       metadata:
-        name: authentik-blueprint-users
+        name: authentik-blueprints
         namespace: "{{ authentik_namespace }}"
       type: Opaque
       stringData:
         # only keys ending in .yaml are discovered by authentik
         castra-users.yaml: "{{ lookup('ansible.builtin.template', 'blueprint-users.yaml.j2') }}"
+        castra-jenkins.yaml: "{{ lookup('ansible.builtin.template', 'blueprint-jenkins.yaml.j2') }}"
   no_log: true
 
 - name: Deploy Postgres for authentik
@@ -98,6 +102,15 @@
     # first start runs all database migrations
     wait_timeout: 15m
 
+- name: Remove the old users-only blueprint secret
+  # after the Helm upgrade, which switched the worker to authentik-blueprints
+  kubernetes.core.k8s:
+    state: absent
+    api_version: v1
+    kind: Secret
+    namespace: "{{ authentik_namespace }}"
+    name: authentik-blueprint-users
+
 - name: Wait until authentik answers through the ingress
   ansible.builtin.uri:
     url: "https://{{ authentik_host }}/-/health/ready/"
@@ -108,3 +121,7 @@
   until: authentik_health is succeeded
   retries: 30
   delay: 10
+
+# discovery, stale instances, parallel-apply deadlocks: see blueprints.yml
+- name: Apply the castra blueprints
+  ansible.builtin.include_tasks: blueprints.yml

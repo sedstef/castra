@@ -1,13 +1,6 @@
 # Postgres for authentik. Its data lives on the ims-ci-state volume of the
-# apps node (local PersistentVolume), so users survive a cluster rebuild.
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-  name: local-state
-provisioner: kubernetes.io/no-provisioner
-volumeBindingMode: WaitForFirstConsumer
-reclaimPolicy: Retain
----
+# apps node (local PersistentVolume, StorageClass from role local_storage),
+# so users survive a cluster rebuild.
 apiVersion: v1
 kind: PersistentVolume
 metadata:

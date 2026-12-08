@@ -1,0 +1,50 @@
+# Helm values for the jenkinsci/jenkins chart.
+controller:
+  image:
+    tag: "{{ jenkins_image_tag }}"
+    pullPolicy: IfNotPresent
+  nodeSelector:
+    kubernetes.io/hostname: {{ jenkins_node_name }}
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      memory: 1536Mi
+  javaOpts: "-XX:MaxRAMPercentage=70"
+  # the controller only orchestrates, builds run in agent pods
+  numExecutors: 0
+  jenkinsUrlProtocol: https
+  jenkinsUrl: "https://{{ jenkins_host }}/"
+
+  installPlugins:
+{% for plugin in jenkins_plugins %}
+    - {{ plugin }}
+{% endfor %}
+
+  # files of this Secret are mounted at /run/secrets/additional and resolved
+  # by JCasC as ${<key>}
+  existingSecret: jenkins-casc-secrets
+  # the chart's local admin user is not used (securityRealm in jenkins.yaml)
+  admin:
+    createSecret: false
+
+  JCasC:
+    defaultConfig: true
+    configScripts:
+      jenkins: |
+{{ lookup('ansible.builtin.template', 'jenkins.yaml.j2') | indent(8, true) }}
+
+  ingress:
+    enabled: true
+    ingressClassName: public
+    hostName: {{ jenkins_host }}
+    annotations:
+      cert-manager.io/cluster-issuer: {{ cert_issuer }}
+    tls:
+      - secretName: jenkins-tls
+        hosts:
+          - {{ jenkins_host }}
+
+persistence:
+  existingClaim: jenkins-home

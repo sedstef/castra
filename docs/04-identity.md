@@ -55,9 +55,28 @@
 
 ## SSO Clients
 
-- TODO: Jenkins -> OIDC provider (`oic-auth` plugin, JCasC), groups claim -> `matrix-auth`
+- one blueprint per client, all in Secret `authentik-blueprints` (`castra-users.yaml`, `castra-jenkins.yaml`)
+- Jenkins: OIDC provider + application, blueprint `castra-jenkins` (see Jenkins chapter)
 - TODO: SonarQube -> SAML provider (Community supports SAML, not OIDC), group sync
-- added together with the Jenkins/SonarQube deployment
+
+## Pitfalls with Blueprints
+
+- found while adding the Jenkins client, all handled in `ansible/roles/authentik/tasks/blueprints.yml`
+- discovery of new blueprint files only hourly (schedule `blueprints_discovery`, `5 * * * *`)
+  - new key in the mounted Secret -> unapplied for up to an hour, Jenkins login fails meanwhile
+  - fix: playbook triggers the schedule via API (`/tasks/schedules/<id>/send/`), waits until all castra blueprints are applied
+- instances matched by file path, but instance names are unique
+  - renaming the Secret (new mount path) -> new file with the same `metadata.name` can't be registered
+  - fix: delete castra instances with a stale path; the objects they created (users, groups) stay
+- discovery applies blueprints in parallel
+  - `castra-users` and `castra-jenkins` both touch the groups `ci-admins`/`ci-developers`
+  - -> Postgres deadlock in the cache invalidation, blueprint status `error`
+  - fix: re-apply failed blueprints one by one (apply API only enqueues -> wait for `last_applied` to change)
+- OAuth2 provider: `grant_types` defaults to an empty list
+  - the admin UI fills it in, a blueprint does not -> every login rejected:
+    `invalid_request` "The request is otherwise malformed", server log "Invalid grant_type for provider"
+  - fix: `grant_types: [authorization_code, refresh_token]` in the blueprint
+- lesson: blueprints are only as complete as the attributes they set; compare with an object created in the UI
 
 ## Security
 
