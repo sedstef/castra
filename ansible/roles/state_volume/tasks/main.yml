@@ -1,0 +1,22 @@
+---
+# Mounts the ims-ci-state Hetzner Volume (created/attached in
+# infrastructure/hcluster.yml) and prepares one directory per service. The
+# directories are exposed to Kubernetes as local PersistentVolumes pinned to
+# this node, so the data survives a full cluster rebuild.
+
+- name: Mount the persistent state volume
+  ansible.posix.mount:
+    src: "{{ state_volume_device }}"
+    path: "{{ state_volume_mount }}"
+    fstype: ext4
+    # nofail: a missing volume must not block the boot of the node
+    opts: discard,nofail,defaults
+    state: mounted
+
+- name: Create the service data directories on the state volume
+  ansible.builtin.file:
+    path: "{{ state_volume_mount }}/{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - authentik-postgres

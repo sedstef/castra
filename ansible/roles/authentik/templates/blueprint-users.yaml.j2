@@ -1,0 +1,31 @@
+# Rendered from {{ authentik_users_csv | basename }} by Ansible - do not edit in the cluster.
+# Values are emitted as JSON strings, which are valid (and safely quoted) YAML.
+version: 1
+metadata:
+  name: castra-users
+entries:
+{% for group in authentik_groups %}
+  - model: authentik_core.group
+    state: present
+    identifiers:
+      name: {{ group | to_json }}
+{% endfor %}
+# Users use state `created`: only applied if the user doesn't exist yet.
+# authentik re-applies blueprints periodically, so `present` would reset
+# passwords users have changed since.
+{% for user in authentik_users %}
+  - model: authentik_core.user
+    state: created
+    identifiers:
+      username: {{ user.username | to_json }}
+    attrs:
+      name: {{ user.name | to_json }}
+      email: {{ user.email | to_json }}
+      password: {{ user.password | to_json }}
+{% if user.groups %}
+      groups:
+{% for group in user.groups %}
+        - !Find [authentik_core.group, [name, {{ group | to_json }}]]
+{% endfor %}
+{% endif %}
+{% endfor %}

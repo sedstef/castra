@@ -1,0 +1,31 @@
+---
+# Settings shared by all plays. Secrets live next to this file in the
+# vault-encrypted vault.yml.
+
+ims_ci_domain: ims-ci.sedelmaier.at
+kubeconfig: ~/.kube/ims-ci@hetzner.yaml
+
+# Mount point of the ims-ci-state Hetzner Volume on the apps node. Services
+# keep their persistent data in subdirectories, exposed to Kubernetes as
+# local PersistentVolumes pinned to that node.
+state_volume_mount: /mnt/ims-ci-state
+state_node_name: apps
+
+# cert-manager ClusterIssuer used by the ingresses. Keep letsencrypt-staging
+# while iterating (Let's Encrypt rate limits), switch to letsencrypt-prod
+# once the setup is stable.
+cert_issuer: letsencrypt-staging
+# Optional contact address for Let's Encrypt expiry notices.
+acme_email: ""
+
+# --- authentik -------------------------------------------------------------
+authentik_host: "auth.{{ ims_ci_domain }}"
+authentik_namespace: authentik
+# Server and worker run on the control plane, so the apps node's RAM is left
+# for Jenkins and SonarQube; only the database lives on apps (state volume).
+authentik_node_name: controlplane
+authentik_chart_version: "2026.8.7"
+authentik_image_digest: "sha256:1675a017c46ba7f4f15333aeafeeb64538c581673bcbcd36af872cdf7de4e7f7"
+authentik_postgres_image: "docker.io/library/postgres:18.7-alpine3.24@sha256:7cfc08c81cabfd5aa1c0d7673bbabb76e87ec891e799f33cfe3ebc40e1f9e00e"
+# Vault-encrypted CSV of the users to pre-create, see users.example.csv.
+authentik_users_csv: "{{ playbook_dir }}/files/users.csv"

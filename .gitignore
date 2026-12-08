@@ -2,3 +2,9 @@
 
 # IntelliJ IDEA
 .idea/
+
+# Ansible Vault password
+.vault-pass
+
+# Misc
+*.swp

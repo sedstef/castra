@@ -21,5 +21,6 @@ This project uses only the existing 4 layers; layer 5, including LLM-based CodeQ
 <!-- NOTES:
 - 02 Infrastructure Provisioning: Hetzner servers, persistent resources, teardown
 - 03 Kubernetes Cluster: MicroK8s install, addons, join, access
-- TODO: Jenkins, SonarQube, Authentik, pipelines, evaluation
+- 04 Central User Management: Authentik, users from CSV, persistent data
+- TODO: Jenkins, SonarQube, pipelines, evaluation
 -->

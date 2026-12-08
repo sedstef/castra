@@ -1,0 +1,45 @@
+# Helm values for the goauthentik/authentik chart.
+global:
+  image:
+    digest: {{ authentik_image_digest }}
+  nodeSelector:
+    kubernetes.io/hostname: {{ authentik_node_name }}
+
+authentik:
+  # all configuration comes from the authentik-config Secret
+  existingSecret:
+    secretName: authentik-config
+
+blueprints:
+  secrets:
+    - authentik-blueprint-users
+
+postgresql:
+  enabled: false
+
+server:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      memory: 1Gi
+  ingress:
+    enabled: true
+    ingressClassName: public
+    annotations:
+      cert-manager.io/cluster-issuer: {{ cert_issuer }}
+    hosts:
+      - {{ authentik_host }}
+    tls:
+      - secretName: authentik-tls
+        hosts:
+          - {{ authentik_host }}
+
+worker:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 320Mi
+    limits:
+      memory: 1Gi

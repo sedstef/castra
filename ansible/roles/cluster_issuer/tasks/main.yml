@@ -1,0 +1,20 @@
+---
+# Let's Encrypt ClusterIssuers (HTTP-01 via the MicroK8s nginx ingress). The
+# active one is chosen per ingress through `cert_issuer`.
+
+- name: Create the Let's Encrypt ClusterIssuers
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'clusterissuer.yaml.j2') | from_yaml }}"
+  loop:
+    - name: letsencrypt-staging
+      server: https://acme-staging-v02.api.letsencrypt.org/directory
+    - name: letsencrypt-prod
+      server: https://acme-v02.api.letsencrypt.org/directory
+  loop_control:
+    label: "{{ item.name }}"
+  # cert-manager's webhook may still be starting right after the addon is enabled
+  register: issuer_result
+  until: issuer_result is succeeded
+  retries: 10
+  delay: 15

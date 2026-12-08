@@ -1,0 +1,113 @@
+# Postgres for authentik. Its data lives on the ims-ci-state volume of the
+# apps node (local PersistentVolume), so users survive a cluster rebuild.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-state
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: authentik-postgres
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-state
+  claimRef:
+    namespace: {{ authentik_namespace }}
+    name: authentik-postgres
+  local:
+    path: {{ state_volume_mount }}/authentik-postgres
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: [{{ state_node_name }}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: authentik-postgres
+  namespace: {{ authentik_namespace }}
+spec:
+  storageClassName: local-state
+  volumeName: authentik-postgres
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: authentik-postgres
+  namespace: {{ authentik_namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: authentik-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: authentik-postgres
+  namespace: {{ authentik_namespace }}
+spec:
+  serviceName: authentik-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: authentik-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: authentik-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: {{ authentik_postgres_image }}
+          env:
+            - name: POSTGRES_DB
+              value: authentik
+            - name: POSTGRES_USER
+              value: authentik
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: authentik-config
+                  key: AUTHENTIK_POSTGRESQL__PASSWORD
+            # Postgres 18 images default to a major-version specific PGDATA;
+            # set it explicitly so the mount below always matches. The
+            # entrypoint chowns this directory to the postgres user.
+            - name: PGDATA
+              value: /var/lib/postgresql/18/docker
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, authentik, -d, authentik]
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/18/docker
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: authentik-postgres

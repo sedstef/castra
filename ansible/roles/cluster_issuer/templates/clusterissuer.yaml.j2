@@ -1,0 +1,16 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ item.name }}
+spec:
+  acme:
+    server: {{ item.server }}
+{% if acme_email %}
+    email: {{ acme_email }}
+{% endif %}
+    privateKeySecretRef:
+      name: {{ item.name }}-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: public

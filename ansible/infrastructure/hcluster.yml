@@ -77,7 +77,8 @@
     - name: Add apps node to inventory
       add_host:
         name: "{{ apps_node.hcloud_server.ipv4_address }}"
-        groups: worker_nodes
+        # state_node: holds the ims-ci-state volume (mounted by role state_volume)
+        groups: [worker_nodes, state_node]
         ansible_user: root
         ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
         state_volume_device: "/dev/disk/by-id/scsi-0HC_Volume_{{ state_volume.hcloud_volume.id }}"

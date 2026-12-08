@@ -23,19 +23,26 @@ so the DNS record for `ims-ci.sedelmaier.at` keeps working and SonarQube's/Jenki
   pip install kubernetes
   ```
 
+- [Helm](https://helm.sh/docs/intro/install/) on the machine running Ansible (used by `kubernetes.core.helm` to deploy authentik).
+
 - An SSH key for Ansible to manage the servers:
 
   ```
   ssh-keygen -t ed25519 -f ~/.ssh/ims-ci@hetzner
   ```
 
-- A DNS A record for `ims-ci.sedelmaier.at` pointing at the reserved primary IP.
+- A DNS A record with a wildcard for `*.ims-ci.sedelmaier.at` pointing at the reserved primary IP.
   The IP is only known after the first provisioning run (see below) — create/update the record once you have it.
 - A `.env` file in the repo root holding the Hetzner API token (git-ignored):
 
   ```
   HCLOUD_TOKEN=<Hetzner API token>
   ```
+
+- The Ansible Vault password in `.vault-pass` in the repo root (git-ignored, `chmod 600`).
+  It decrypts `ansible/group_vars/all/vault.yml` (service secrets) and `ansible/files/users.csv` (users, see below);
+  `ansible.cfg` points Ansible at it, so no `--ask-vault-pass` is needed.
+  Keep a copy somewhere safe (password manager): without it the secrets can't be decrypted.
 
 ## Setup
 
@@ -58,6 +65,8 @@ This will:
 5. Enable the `dns`, `ingress`, `cert-manager` and `registry` addons on the control plane.
 6. Create a join token on the control plane and join `apps` and `agents` to the cluster as worker nodes.
 7. Fetch the kubeconfig to `~/.kube/ims-ci@hetzner.yaml`.
+8. Mount the `ims-ci-state` Volume at `/mnt/ims-ci-state` on `apps`.
+9. Create the Let's Encrypt ClusterIssuers and deploy authentik at `https://auth.ims-ci.sedelmaier.at`, with the users from `ansible/files/users.csv`.
 
 ## MicroK8s cluster
 
@@ -100,6 +109,42 @@ kubectl --kubeconfig ~/.kube/ims-ci@hetzner.yaml get nodes -o wide
 
 cert-manager needs the DNS record in place to complete the HTTP-01 challenge,
 so certificate issuance will only succeed once `ims-ci.sedelmaier.at` resolves to the control plane's IP.
+
+## Users (authentik)
+
+authentik is the central user management; Jenkins and SonarQube will log in through it.
+The built-in admin is `akadmin`, its password is `authentik_bootstrap_password` in the vault:
+
+```
+ansible-vault view ansible/group_vars/all/vault.yml
+```
+
+Users are pre-created from `ansible/files/users.csv` (vault-encrypted).
+`ansible/files/users.example.csv` shows the format:
+
+```
+username,name,email,groups,password
+jdoe,Jane Doe,jdoe@example.com,ci-admins;authentik Admins,change-me-1
+```
+
+- `groups`: group names separated by `;`. Missing groups are created;
+  `authentik Admins` is authentik's built-in superuser group.
+- `password`: the initial password. It is only set when the user is created;
+  users can change it afterwards and a re-run won't reset it.
+  For the same reason, later changes to an existing user's row are not applied - change those in the authentik UI.
+
+To add users, edit the file and re-run the playbook:
+
+```
+ansible-vault edit ansible/files/users.csv
+ansible-playbook ansible/site.yml
+```
+
+authentik picks up the change within about a minute (Directory → Users in the admin UI).
+User data lives in Postgres on the `ims-ci-state` Volume, so it survives a teardown.
+
+The certificate comes from `letsencrypt-staging` by default (browser warning) to avoid Let's Encrypt rate limits while iterating;
+set `cert_issuer: letsencrypt-prod` in `ansible/group_vars/all/vars.yml` once the setup is stable.
 
 ## Teardown
 

@@ -33,7 +33,9 @@
 - Volume `ims-ci-state` (10 GB, ext4)
   - attached to `apps`, auto-detached on server delete
   - re-attached by name on rebuild, no backup/restore
-  - TODO: mount + usage (SonarQube data, Jenkins jobs) not implemented yet
+  - mounted at `/mnt/ims-ci-state` on `apps` (role `state_volume`), one directory per service
+  - exposed as local PersistentVolumes (StorageClass `local-state`), see Central User Management
+  - TODO: SonarQube data, Jenkins jobs
 - comparison: Volume vs. Object Storage (manual access keys)
 
 ## Host Access

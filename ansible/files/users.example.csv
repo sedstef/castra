@@ -1,0 +1,3 @@
+username,name,email,groups,password
+jdoe,Jane Doe,jdoe@example.com,ci-admins;authentik Admins,change-me-1
+mmuster,Max Muster,mmuster@example.com,ci-developers,change-me-2
