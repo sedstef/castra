@@ -70,6 +70,21 @@
 - dynamic inventory via `add_host`
   - groups `control_planes`, `worker_nodes`
 
+## Firewall
+
+- Hetzner Cloud firewall `ims-ci-firewall`, applied to all three servers (`hcluster.yml`)
+- trigger: the MicroK8s registry (NodePort 32000) answered on every node from the internet, without authentication
+  - anyone could push images, e.g. replace the Jenkins image -> code execution in the cluster
+  - same for all other NodePorts and node ports (kubelet, dqlite, ...)
+- inbound rules
+  - from anywhere: SSH 22, HTTP 80 (ingress, ACME HTTP-01), HTTPS 443, Kubernetes API 16443, ICMP
+  - from the node IPs only: all TCP + UDP (dqlite, kubelet, Calico VXLAN, NodePorts incl. registry)
+- outbound: not restricted (no outbound rules)
+- node IPs change per rebuild (only the control plane has the reserved IP) -> rules rewritten on every run
+- the firewall itself survives `delete_site.yml` (no cost); detached from deleted servers automatically
+- TODO: restrict 16443 (and 22?) to known source IPs
+- TODO: private network instead of public node IPs
+
 ## Teardown
 
 - `ansible/delete_site.yml`

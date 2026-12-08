@@ -23,7 +23,8 @@ so the DNS record for `ims-ci.sedelmaier.at` keeps working and SonarQube's/Jenki
   pip install kubernetes
   ```
 
-- [Helm](https://helm.sh/docs/intro/install/) on the machine running Ansible (used by `kubernetes.core.helm` to deploy authentik).
+- [Helm](https://helm.sh/docs/intro/install/) on the machine running Ansible (used by `kubernetes.core.helm` to deploy authentik and Jenkins).
+- [Podman](https://podman.io/docs/installation) on the machine running Ansible (builds the Jenkins image, see "Jenkins plugins").
 
 - An SSH key for Ansible to manage the servers:
 
@@ -194,8 +195,28 @@ Access depends on the authentik groups (set in `users.csv`):
 | any other       | no access (authentik already refuses the login)      |
 
 The configuration is code: `ansible/roles/jenkins/templates/jenkins.yaml.j2` (Jenkins Configuration as Code) holds the authentication and the permissions,
-`ansible/roles/jenkins/templates/values.yaml.j2` the Helm values (plugins, resources, ingress).
+`ansible/roles/jenkins/templates/values.yaml.j2` the Helm values (resources, ingress).
 Change them and re-run `ansible/site.yml`; changes made in the Jenkins UI are overwritten on the next run.
+
+### Jenkins plugins
+
+Jenkins runs an own image, built from `images/jenkins/`:
+
+- `Dockerfile` - the official Jenkins LTS image, pinned by digest
+- `plugins.txt` - the plugins we use directly, each pinned to a version
+
+Dependencies of these plugins are not listed: they are resolved to the latest compatible version when the image is built.
+The image contains the complete resolved list, e.g. for the running Jenkins:
+
+```
+kubectl --kubeconfig ~/.kube/ims-ci@hetzner.yaml -n jenkins exec jenkins-0 -c jenkins -- cat /usr/share/jenkins/ref/plugins-installed.txt
+```
+
+To add or update a plugin, edit `plugins.txt` and re-run `ansible/site.yml`.
+The playbook builds the image locally with podman, pushes it to the cluster's registry and restarts Jenkins with it.
+The image tag is a hash of `images/jenkins/`: as long as nothing there changes, the image is not rebuilt
+(the locally cached one is reused, also after a teardown), so the resolved dependencies stay the same.
+Jenkins only loads the plugins from the image; plugins installed through the UI are removed on the next restart.
 
 If authentik is down, log in with the emergency user `jenkins-escape` and the password `jenkins_escape_hatch_password` from the vault
 (`ansible-vault view ansible/group_vars/all/vault.yml`); it has administrator rights.

@@ -16,11 +16,27 @@
 
 ## Plugins
 
-- pinned top-level plugins in `jenkins_plugins` (`group_vars/all/vars.yml`), installed by the chart at startup
-  - `kubernetes`, `workflow-aggregator`, `git`, `configuration-as-code`, `oic-auth`, `matrix-auth`
-- dependencies resolved by the plugin manager (latest compatible) -> not fully deterministic
-- TODO: custom controller image with all plugins baked in (project goal: pinned plugins in the image)
-  - also faster startup, no download from updates.jenkins.io per rebuild
+- first version: chart installs `installPlugins` at every start
+  - downloads from updates.jenkins.io on every rebuild, slow, dependencies different each time
+  - plugins installed through the UI stay in `JENKINS_HOME` -> real plugin set not visible in the repo
+- now: own controller image, `images/jenkins/`
+  - `Dockerfile`: `FROM jenkins/jenkins:2.580.3-jdk25@sha256:...` + `jenkins-plugin-cli --plugin-file plugins.txt`
+  - `plugins.txt`: only the direct plugins, pinned
+    - `kubernetes`, `workflow-aggregator`, `git`, `configuration-as-code`, `oic-auth`, `matrix-auth`
+  - dependencies (66 of 72 plugins) not pinned: latest compatible at build time (deliberate decision)
+    - pinning all would mean maintaining 72 versions by hand; Jenkins core + direct plugins define the behaviour
+    - traceability: image contains `/usr/share/jenkins/ref/plugins-installed.txt` (all plugins + resolved versions)
+  - image tag = hash of `Dockerfile` + `plugins.txt`
+    - unchanged files -> same tag -> locally cached image reused -> same dependency versions across rebuilds
+    - changed file -> new image, dependencies resolved again
+    - TODO: cache is local to the Ansible machine; another machine resolves dependencies anew
+- chart values: `installPlugins: false` (no plugin volumes, no download), `overwritePlugins: true`
+  - init container empties `JENKINS_HOME/plugins` on every start, Jenkins copies the plugins from the image
+  - -> exactly the image's plugins are loaded, UI installs vanish on restart
+- delivery to the cluster: build with podman on the Ansible machine -> MicroK8s registry (`localhost:32000`)
+  - push through an SSH tunnel to the control plane (registry has no authentication, closed by the firewall)
+  - registry storage is on the control plane's disk -> gone after a teardown -> pushed again on every rebuild
+  - nodes pull `localhost:32000/castra/jenkins:<tag>` (registry NodePort on every node)
 
 ## Configuration as Code
 

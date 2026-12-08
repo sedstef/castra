@@ -11,6 +11,10 @@ kubeconfig: ~/.kube/ims-ci@hetzner.yaml
 state_volume_mount: /mnt/ims-ci-state
 state_node_name: apps
 
+# Local port of the SSH tunnel to the MicroK8s registry (localhost:32000 on
+# the control plane), used to push images built on the Ansible controller.
+registry_tunnel_port: 15000
+
 # cert-manager ClusterIssuer used by the ingresses (letsencrypt-staging or
 # letsencrypt-prod). Certificates are kept on the state volume across
 # rebuilds (role tls_state), so a rebuild doesn't count against Let's
@@ -53,18 +57,13 @@ jenkins_namespace: jenkins
 # agents node later
 jenkins_node_name: apps
 jenkins_chart_version: "5.14.21"
-jenkins_image_tag: "2.580.3-jdk25@sha256:4d85f6cf5a8939647921564952d12a5a761f32a3bc520c2f4e5c3cafa7ea660f"
+# Controller image: built from images/jenkins (Dockerfile pins the official
+# base image, plugins.txt the direct plugins) and pushed to the MicroK8s
+# registry, tagged with a hash of that directory (role jenkins, image.yml).
+jenkins_image_dir: "{{ playbook_dir }}/../images/jenkins"
+jenkins_image_repository: castra/jenkins
 # uid/gid of the jenkins user in the official image
 jenkins_uid: 1000
-# Pinned top-level plugins; dependencies are resolved by the plugin manager.
-# TODO: custom controller image with all plugins baked in (fully pinned).
-jenkins_plugins:
-  - kubernetes:4560.vc25b_83890c34
-  - workflow-aggregator:608.v67378e9d3db_1
-  - git:5.11.0
-  - configuration-as-code:2154.v69dc2305a_a_4a_
-  - oic-auth:4.737.vb_3d1a_0e7cf0b_
-  - matrix-auth:3.3
 # OIDC client registered in authentik (blueprint castra-jenkins)
 jenkins_oidc_client_id: jenkins
 # authentik groups and what they may do in Jenkins (JCasC globalMatrix);

@@ -1,6 +1,9 @@
 # Helm values for the jenkinsci/jenkins chart.
 controller:
+  # own image from images/jenkins with the plugins baked in (tasks/image.yml)
   image:
+    registry: localhost:32000
+    repository: {{ jenkins_image_repository }}
     tag: "{{ jenkins_image_tag }}"
     pullPolicy: IfNotPresent
   nodeSelector:
@@ -17,10 +20,11 @@ controller:
   jenkinsUrlProtocol: https
   jenkinsUrl: "https://{{ jenkins_host }}/"
 
-  installPlugins:
-{% for plugin in jenkins_plugins %}
-    - {{ plugin }}
-{% endfor %}
+  # plugins come from the image only: no download at startup, and the
+  # plugins left in JENKINS_HOME (state volume) by an older image are removed
+  # on every start, so exactly the image's plugins are loaded
+  installPlugins: false
+  overwritePlugins: true
 
   # files of this Secret are mounted at /run/secrets/additional and resolved
   # by JCasC as ${<key>}

@@ -102,6 +102,62 @@
         ansible_user: root
         ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
 
+    # Without a firewall every port of every node is reachable from the
+    # internet - including the MicroK8s registry (NodePort 32000), which
+    # accepts pushes without authentication. Open to everyone: SSH, HTTP/HTTPS
+    # (ingress, ACME HTTP-01) and the Kubernetes API (client certificate
+    # auth). Everything else only between the nodes (dqlite, kubelet, Calico
+    # VXLAN, NodePorts, ...). Outbound traffic is not restricted. The rules
+    # are rewritten on every run, since the worker IPs change per rebuild.
+    - name: Create/update the cluster firewall
+      hetzner.hcloud.firewall:
+        name: ims-ci-firewall
+        rules:
+          - description: SSH
+            direction: in
+            protocol: tcp
+            port: "22"
+            source_ips: "{{ anywhere }}"
+          - description: HTTP (ingress, ACME HTTP-01)
+            direction: in
+            protocol: tcp
+            port: "80"
+            source_ips: "{{ anywhere }}"
+          - description: HTTPS (ingress)
+            direction: in
+            protocol: tcp
+            port: "443"
+            source_ips: "{{ anywhere }}"
+          - description: Kubernetes API (client certificate auth)
+            direction: in
+            protocol: tcp
+            port: "16443"
+            source_ips: "{{ anywhere }}"
+          - description: ICMP
+            direction: in
+            protocol: icmp
+            source_ips: "{{ anywhere }}"
+          - description: all TCP between the nodes
+            direction: in
+            protocol: tcp
+            port: "1-65535"
+            source_ips: "{{ node_cidrs }}"
+          - description: all UDP between the nodes (Calico VXLAN, DNS, ...)
+            direction: in
+            protocol: udp
+            port: "1-65535"
+            source_ips: "{{ node_cidrs }}"
+        state: present
+      vars:
+        anywhere: ["0.0.0.0/0", "::/0"]
+        node_cidrs: "{{ node_ips | map('regex_replace', '$', '/32') | list }}"
+
+    - name: Apply the firewall to all nodes
+      hetzner.hcloud.firewall_resource:
+        firewall: ims-ci-firewall
+        servers: [controlplane, apps, agents]
+        state: present
+
     - name: Wait for sshd on all nodes
       ansible.builtin.wait_for:
         host: "{{ item }}"

@@ -1,0 +1,15 @@
+# Plugins used directly by Castra, pinned. Dependencies are resolved at image
+# build time (latest compatible) and not listed here.
+# Format: <plugin-id>:<version>  - versions: https://plugins.jenkins.io/<plugin-id>/releases/
+
+# agents as Kubernetes pods
+kubernetes:4560.vc25b_83890c34
+# Pipeline jobs (Jenkinsfile)
+workflow-aggregator:608.v67378e9d3db_1
+git:5.11.0
+# Configuration as Code (jenkins.yaml)
+configuration-as-code:2154.v69dc2305a_a_4a_
+# login via authentik (OIDC)
+oic-auth:4.737.vb_3d1a_0e7cf0b_
+# permissions per authentik group
+matrix-auth:3.3

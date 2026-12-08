@@ -1,0 +1,93 @@
+---
+# Builds the Jenkins controller image (images/jenkins) on the Ansible
+# controller with podman and pushes it to the MicroK8s registry through an
+# SSH tunnel - the registry itself (NodePort 32000) is only reachable from the
+# nodes (cluster firewall), since it has no authentication.
+#
+# The tag is a hash of Dockerfile + plugins.txt: unchanged files -> same tag
+# -> the locally cached image is reused, so dependencies resolved at the
+# first build stay the same across cluster rebuilds. A changed file builds a
+# new image (with freshly resolved dependencies).
+
+- name: Compute the Jenkins image tag
+  ansible.builtin.set_fact:
+    jenkins_image_tag: "{{ (lookup('ansible.builtin.file', jenkins_image_dir + '/Dockerfile')
+      + lookup('ansible.builtin.file', jenkins_image_dir + '/plugins.txt')) | hash('sha256') | truncate(12, true, '') }}"
+
+- name: Set the Jenkins image name
+  ansible.builtin.set_fact:
+    # as the nodes see it: localhost:32000 is the registry's NodePort on every node
+    jenkins_image_local: "localhost:32000/{{ jenkins_image_repository }}:{{ jenkins_image_tag }}"
+
+- name: Check for a locally built image with this tag
+  ansible.builtin.command: podman image exists {{ jenkins_image_local }}
+  register: jenkins_image_exists
+  changed_when: false
+  failed_when: jenkins_image_exists.rc not in [0, 1]
+
+- name: Build the Jenkins image
+  ansible.builtin.command:
+    argv: [podman, build, --pull=missing, -t, "{{ jenkins_image_local }}", "{{ jenkins_image_dir }}"]
+  when: jenkins_image_exists.rc == 1
+
+- name: Push the image to the cluster registry
+  block:
+    - name: Create a directory for the SSH control socket
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: castra-registry-
+      register: jenkins_tunnel_dir
+
+    - name: Open an SSH tunnel to the registry on the control plane
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -i
+          - ~/.ssh/ims-ci@hetzner
+          - -o
+          - BatchMode=yes
+          - -o
+          - ExitOnForwardFailure=yes
+          - -M
+          - -S
+          - "{{ jenkins_tunnel_dir.path }}/ssh.sock"
+          - -f
+          - -N
+          - -L
+          - "{{ registry_tunnel_port }}:localhost:32000"
+          - "root@{{ groups['control_planes'][0] }}"
+      changed_when: false
+
+    - name: Check whether the registry already has the image
+      ansible.builtin.uri:
+        url: "http://localhost:{{ registry_tunnel_port }}/v2/{{ jenkins_image_repository }}/manifests/{{ jenkins_image_tag }}"
+        method: HEAD
+        headers:
+          Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json
+        status_code: [200, 404]
+      register: jenkins_image_in_registry
+
+    - name: Push the image
+      ansible.builtin.command:
+        argv:
+          - podman
+          - push
+          # plain HTTP, but only over the SSH tunnel
+          - --tls-verify=false
+          - "{{ jenkins_image_local }}"
+          - "docker://localhost:{{ registry_tunnel_port }}/{{ jenkins_image_repository }}:{{ jenkins_image_tag }}"
+      when: jenkins_image_in_registry.status == 404
+
+  always:
+    - name: Close the SSH tunnel
+      ansible.builtin.command:
+        argv: [ssh, -S, "{{ jenkins_tunnel_dir.path }}/ssh.sock", -O, exit, "root@{{ groups['control_planes'][0] }}"]
+      changed_when: false
+      failed_when: false
+      when: jenkins_tunnel_dir.path is defined
+
+    - name: Remove the control socket directory
+      ansible.builtin.file:
+        path: "{{ jenkins_tunnel_dir.path }}"
+        state: absent
+      when: jenkins_tunnel_dir.path is defined

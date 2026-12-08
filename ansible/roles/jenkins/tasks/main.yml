@@ -3,6 +3,9 @@
 # configured as code in templates/jenkins.yaml.j2). The OIDC client itself
 # is registered in authentik by the authentik role (blueprint castra-jenkins).
 
+- name: Build and push the Jenkins image
+  ansible.builtin.include_tasks: image.yml
+
 - name: Create the Jenkins namespace
   kubernetes.core.k8s:
     state: present
@@ -41,8 +44,7 @@
     release_namespace: "{{ jenkins_namespace }}"
     values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
     wait: true
-    # first start downloads and installs the plugins
-    wait_timeout: 15m
+    wait_timeout: 10m
 
 - name: Wait until Jenkins answers through the ingress
   ansible.builtin.uri:
