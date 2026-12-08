@@ -26,6 +26,20 @@
       uid: "{{ postgres_uid }}"
     - dir: jenkins-home
       uid: "{{ jenkins_uid }}"
+    - dir: sonarqube-postgres
+      uid: "{{ postgres_uid }}"
+    # the chart mounts these as subPaths; created here, since kubelet would
+    # create missing ones owned by root
+    - dir: sonarqube-data
+      uid: "{{ sonarqube_uid }}"
+    - dir: sonarqube-data/data
+      uid: "{{ sonarqube_uid }}"
+    - dir: sonarqube-data/extensions
+      uid: "{{ sonarqube_uid }}"
+    - dir: sonarqube-data/logs
+      uid: "{{ sonarqube_uid }}"
+    - dir: sonarqube-data/temp
+      uid: "{{ sonarqube_uid }}"
     # TLS certificates and the ACME account key (role tls_state)
     - dir: tls
       uid: 0

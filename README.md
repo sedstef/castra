@@ -23,7 +23,7 @@ so the DNS record for `ims-ci.sedelmaier.at` keeps working and SonarQube's/Jenki
   pip install kubernetes
   ```
 
-- [Helm](https://helm.sh/docs/intro/install/) on the machine running Ansible (used by `kubernetes.core.helm` to deploy authentik and Jenkins).
+- [Helm](https://helm.sh/docs/intro/install/) on the machine running Ansible (used by `kubernetes.core.helm` to deploy authentik, Jenkins and SonarQube).
 - [Podman](https://podman.io/docs/installation) on the machine running Ansible (builds the Jenkins image, see "Jenkins plugins").
 
 - An SSH key for Ansible to manage the servers:
@@ -69,6 +69,7 @@ This will:
 8. Mount the `ims-ci-state` Volume at `/mnt/ims-ci-state` on `apps`.
 9. Create the Let's Encrypt ClusterIssuers and deploy authentik at `https://auth.ims-ci.sedelmaier.at`, with the users from `ansible/files/users.csv`.
 10. Deploy Jenkins at `https://jenkins.ims-ci.sedelmaier.at`, with login via authentik.
+11. Deploy SonarQube at `https://sonarqube.ims-ci.sedelmaier.at`, with login via authentik.
 
 ## MicroK8s cluster
 
@@ -183,6 +184,9 @@ Authentik runs at
 Jenkins runs at
  https://jenkins.ims-ci.sedelmaier.at
 
+SonarQube runs at
+ https://sonarqube.ims-ci.sedelmaier.at
+
 ## Jenkins
 
 Login goes through authentik ("Log in" redirects there); there are no local Jenkins users.
@@ -222,6 +226,30 @@ If authentik is down, log in with the emergency user `jenkins-escape` and the pa
 (`ansible-vault view ansible/group_vars/all/vault.yml`); it has administrator rights.
 
 `JENKINS_HOME` lives on the `ims-ci-state` Volume, so jobs and build history survive a teardown.
+
+## SonarQube
+
+SonarQube Community Build, login via authentik (SAML, "Log in with authentik").
+When already logged in to authentik, no password is asked again; https://sonarqube.ims-ci.sedelmaier.at/sessions/init/saml
+(also the SonarQube tile in authentik) skips SonarQube's login page entirely.
+Access depends on the authentik groups:
+
+| Group           | SonarQube permissions                                        |
+|-----------------|--------------------------------------------------------------|
+| `ci-admins`     | all global permissions (administer, quality gates/profiles, create projects, analyse) |
+| `ci-developers` | browse projects and see their source code                    |
+| any other       | no access (authentik already refuses the login)              |
+
+SonarQube keeps its settings in its database, so Ansible sets them through the Web API on every run
+(`ansible/roles/sonarqube/tasks/configure.yml`: SAML login, groups, permissions);
+changes made in the UI to these settings are overwritten on the next run.
+The Helm values (version, resources, ingress) are in `ansible/roles/sonarqube/templates/values.yaml.j2`.
+
+If authentik is down, log in with the local user `admin` ("More options" on the login page) and the password `sonarqube_admin_password` from the vault
+(`ansible-vault view ansible/group_vars/all/vault.yml`).
+
+The database (own Postgres) and the Elasticsearch indexes live on the `ims-ci-state` Volume, so projects and analyses survive a teardown.
+The embedded Elasticsearch needs `vm.max_map_count=524288` on the `apps` node; the playbook sets it there (role `sonarqube_node`).
 
 ## Teardown
 

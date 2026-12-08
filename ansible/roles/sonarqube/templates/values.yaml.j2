@@ -1,0 +1,85 @@
+# Helm values for the SonarSource/sonarqube chart.
+community:
+  enabled: true
+image:
+  # plain tag: the chart also writes it into the app.kubernetes.io/version
+  # label, where "@sha256:..." is not allowed
+  tag: "{{ sonarqube_image_tag }}"
+  pullPolicy: IfNotPresent
+# The chart has no digest field; its Azure Marketplace image override is the
+# only way to set the full image reference ("<registry>/<image>:<tag>"), so it
+# is used to pin the digest. Nothing else of the Azure integration is enabled
+# by it (that needs global.azure.identity/extension/marketplace).
+global:
+  azure:
+    images:
+      sonarqube:
+        registry: docker.io/library
+        image: sonarqube
+        tag: "{{ sonarqube_image_tag }}@{{ sonarqube_image_digest }}"
+
+nodeSelector:
+  kubernetes.io/hostname: {{ sonarqube_node_name }}
+
+# vm.max_map_count / fs.file-max for Elasticsearch are set on the node by
+# role sonarqube_node, so the chart's privileged init container is not
+# needed; the bootstrap checks still verify them at startup.
+initSysctl:
+  enabled: false
+# The data directories are prepared with the right owner by role
+# state_volume, so the init container that chowns them as root is not needed.
+initFs:
+  enabled: false
+
+# Sized for the 4 GB apps node, shared with the Jenkins controller: three
+# JVMs (web, compute engine, Elasticsearch) with 512m heap each. The chart's
+# defaults (4 GB request, 10 GB limit) don't fit.
+env:
+  - name: SONAR_WEB_JAVAOPTS
+    value: "-Xmx512m -Xms128m"
+  - name: SONAR_CE_JAVAOPTS
+    value: "-Xmx512m -Xms128m"
+  - name: SONAR_SEARCH_JAVAOPTS
+    value: "-Xmx512m -Xms512m"
+resources:
+  requests:
+    cpu: 250m
+    memory: 2Gi
+  limits:
+    # no CPU limit: it only slows down the (CPU-heavy) start
+    cpu: null
+    memory: 2560Mi
+
+jdbcOverwrite:
+  enabled: true
+  jdbcUrl: "jdbc:postgresql://sonarqube-postgres:5432/sonarqube"
+  jdbcUsername: sonarqube
+  jdbcSecretName: sonarqube-secrets
+  jdbcSecretPasswordKey: postgres-password
+
+# passcode for /api/system/liveness, used by the chart's probes
+monitoringPasscodeSecretName: sonarqube-secrets
+monitoringPasscodeSecretKey: monitoring-passcode
+
+persistence:
+  enabled: true
+  existingClaim: sonarqube-data
+
+ingress:
+  enabled: true
+  ingressClassName: public
+  hosts:
+    - name: {{ sonarqube_host }}
+      path: /
+  annotations:
+    cert-manager.io/cluster-issuer: {{ cert_issuer }}
+    # no body size limit needed for the scanner's report uploads: the MicroK8s
+    # ingress is Traefik, which doesn't limit request bodies by default
+  tls:
+    - secretName: sonarqube-tls
+      hosts:
+        - {{ sonarqube_host }}
+
+# the chart's helm test pod is not used
+tests:
+  enabled: false

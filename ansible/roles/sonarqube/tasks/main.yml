@@ -1,0 +1,88 @@
+---
+# Deploys SonarQube Community Build (Helm) with its own Postgres on the state
+# volume, then configures it through the Web API (configure.yml): admin
+# password, login via authentik (SAML), groups and permissions. The SAML
+# provider itself is registered in authentik by the authentik role
+# (blueprint castra-sonarqube).
+
+- name: Create the SonarQube namespace
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ sonarqube_namespace }}"
+
+- name: Create the SonarQube secrets
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: sonarqube-secrets
+        namespace: "{{ sonarqube_namespace }}"
+      type: Opaque
+      stringData:
+        # used by Postgres (POSTGRES_PASSWORD) and SonarQube (JDBC)
+        postgres-password: "{{ sonarqube_postgres_password }}"
+        monitoring-passcode: "{{ sonarqube_monitoring_passcode }}"
+  no_log: true
+
+- name: Deploy Postgres for SonarQube
+  kubernetes.core.k8s:
+    state: present
+    template: postgres.yaml.j2
+    wait: true
+    wait_timeout: 300
+
+- name: Create the SonarQube data volume
+  kubernetes.core.k8s:
+    state: present
+    template: storage.yaml.j2
+
+# SonarSource publishes the chart only in a Helm repository, not as OCI.
+# chart_repo_url (helm --repo) uses it without `helm repo add`, but helm
+# still reads the local repositories.yaml and fails on any listed repo
+# without a cached index - so run it against an empty, temporary Helm config.
+- name: Deploy SonarQube
+  block:
+    - name: Create a temporary Helm repository config directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: castra-helm-
+      register: sonarqube_helm_dir
+
+    - name: Deploy SonarQube
+      kubernetes.core.helm:
+        name: sonarqube
+        chart_ref: sonarqube
+        chart_repo_url: "{{ sonarqube_chart_repo }}"
+        chart_version: "{{ sonarqube_chart_version }}"
+        release_namespace: "{{ sonarqube_namespace }}"
+        values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
+        wait: true
+        # first start creates the database schema and the Elasticsearch indexes
+        wait_timeout: 15m
+      environment:
+        HELM_REPOSITORY_CONFIG: "{{ sonarqube_helm_dir.path }}/repositories.yaml"
+        HELM_REPOSITORY_CACHE: "{{ sonarqube_helm_dir.path }}/cache"
+
+  always:
+    - name: Remove the temporary Helm repository config directory
+      ansible.builtin.file:
+        path: "{{ sonarqube_helm_dir.path }}"
+        state: absent
+      when: sonarqube_helm_dir.path is defined
+
+- name: Wait until SonarQube is up behind the ingress
+  ansible.builtin.uri:
+    url: "https://{{ sonarqube_host }}/api/system/status"
+  register: sonarqube_status
+  until: sonarqube_status is succeeded and sonarqube_status.json.status == 'UP'
+  retries: 30
+  delay: 10
+
+- name: Configure SonarQube
+  ansible.builtin.include_tasks: configure.yml

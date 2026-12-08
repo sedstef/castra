@@ -1,0 +1,156 @@
+---
+# SonarQube keeps its settings in the database, not in files, so they are
+# set through the Web API on every run (like JCasC for Jenkins: changes made
+# in the UI to these settings are overwritten). Ansible uses the local
+# `admin` account, which stays available as emergency login.
+
+- name: Set the SonarQube API parameters
+  ansible.builtin.set_fact:
+    sonarqube_api: "https://{{ sonarqube_host }}/api"
+    sonarqube_authentik_api: "https://{{ authentik_host }}/api/v3"
+
+# --- admin password ----------------------------------------------------------
+
+- name: Check whether the admin password from the vault is set
+  ansible.builtin.uri:
+    url: "{{ sonarqube_api }}/authentication/validate"
+    url_username: admin
+    url_password: "{{ sonarqube_admin_password }}"
+    force_basic_auth: true
+  register: sonarqube_admin_valid
+  no_log: true
+
+# Only on the first start (empty database): the admin password is still the
+# default `admin`.
+- name: Replace the default admin password
+  ansible.builtin.uri:
+    url: "{{ sonarqube_api }}/users/change_password"
+    method: POST
+    url_username: admin
+    url_password: admin
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      login: admin
+      previousPassword: admin
+      password: "{{ sonarqube_admin_password }}"
+    status_code: [204]
+  when: not sonarqube_admin_valid.json.valid
+  changed_when: true
+  no_log: true
+
+# --- login via authentik (SAML) ----------------------------------------------
+
+# Issuer (IdP entity ID) and SSO URL as authentik reports them for the
+# provider, so both sides can't drift apart.
+- name: Look up the SonarQube SAML provider in authentik
+  ansible.builtin.uri:
+    url: "{{ sonarqube_authentik_api }}/providers/saml/?name=sonarqube"
+    headers:
+      Authorization: "Bearer {{ authentik_bootstrap_token }}"
+  register: sonarqube_saml_provider
+  failed_when: sonarqube_saml_provider.json.results | length != 1
+
+# The assertions are signed with authentik's self-signed certificate, which
+# authentik generates on its first start - so read it from its API.
+- name: Look up authentik's signing certificate
+  ansible.builtin.uri:
+    url: "{{ sonarqube_authentik_api }}/crypto/certificatekeypairs/?name={{ 'authentik Self-signed Certificate' | urlencode }}"
+    headers:
+      Authorization: "Bearer {{ authentik_bootstrap_token }}"
+  register: sonarqube_idp_keypair
+  failed_when: sonarqube_idp_keypair.json.results | length != 1
+
+- name: Read authentik's signing certificate
+  ansible.builtin.uri:
+    url: "{{ sonarqube_authentik_api }}/crypto/certificatekeypairs/{{ sonarqube_idp_keypair.json.results[0].pk }}/view_certificate/"
+    headers:
+      Authorization: "Bearer {{ authentik_bootstrap_token }}"
+  register: sonarqube_idp_certificate
+
+- name: Configure the SAML login
+  ansible.builtin.uri:
+    url: "{{ sonarqube_api }}/settings/set"
+    method: POST
+    url_username: admin
+    url_password: "{{ sonarqube_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      key: "{{ item.key }}"
+      value: "{{ item.value }}"
+    status_code: [204]
+  # `enabled` last: the other settings must be complete by then
+  loop:
+    # required for SAML: the assertion consumer URL is built from it
+    - key: sonar.core.serverBaseURL
+      value: "https://{{ sonarqube_host }}"
+    - key: sonar.auth.saml.applicationId
+      value: "{{ sonarqube_saml_entity_id }}"
+    - key: sonar.auth.saml.providerName
+      value: authentik
+    # must equal the <Issuer> of authentik's responses, otherwise the
+    # signature check fails ("invalid_signature")
+    - key: sonar.auth.saml.providerId
+      value: "{{ sonarqube_saml_provider.json.results[0].url_issuer }}"
+    - key: sonar.auth.saml.loginUrl
+      value: "{{ sonarqube_saml_provider.json.results[0].url_sso_redirect }}"
+    - key: sonar.auth.saml.certificate.secured
+      value: "{{ sonarqube_idp_certificate.json.data }}"
+    # attribute names of authentik's managed SAML property mappings
+    - key: sonar.auth.saml.user.login
+      value: http://schemas.goauthentik.io/2021/02/saml/username
+    - key: sonar.auth.saml.user.name
+      value: http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name
+    - key: sonar.auth.saml.user.email
+      value: http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress
+    - key: sonar.auth.saml.group.name
+      value: http://schemas.xmlsoap.org/claims/Group
+    - key: sonar.auth.saml.enabled
+      value: "true"
+  loop_control:
+    label: "{{ item.key }}"
+  # settings/set always answers 204, whether the value changed or not
+  changed_when: false
+
+# --- groups and permissions --------------------------------------------------
+
+# SonarQube only synchronises SAML groups that already exist in SonarQube:
+# a user is put into the existing groups whose names match.
+- name: Create the synchronised groups
+  ansible.builtin.uri:
+    url: "{{ sonarqube_api }}/v2/authorizations/groups"
+    method: POST
+    url_username: admin
+    url_password: "{{ sonarqube_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      name: "{{ item }}"
+      description: "synchronised from authentik"
+    status_code: [200, 201, 400, 409]
+  register: sonarqube_group_created
+  changed_when: sonarqube_group_created.status in [200, 201]
+  failed_when: >-
+    sonarqube_group_created.status in [400, 409]
+    and 'already exists' not in (sonarqube_group_created.json | default({}) | to_json)
+  loop: "{{ [sonarqube_admin_group, sonarqube_developer_group] | unique }}"
+
+# Global permissions. Projects get their permissions from the default
+# permission template: every logged-in user (group sonar-users) can browse
+# projects and see the source code, which is all ci-developers need.
+- name: Grant the admin group all global permissions
+  ansible.builtin.uri:
+    url: "{{ sonarqube_api }}/permissions/add_group"
+    method: POST
+    url_username: admin
+    url_password: "{{ sonarqube_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      groupName: "{{ sonarqube_admin_group }}"
+      permission: "{{ item }}"
+    status_code: [204]
+  loop: [admin, gateadmin, profileadmin, provisioning, scan]
+  # add_group is idempotent and answers 204 either way
+  changed_when: false

@@ -1,6 +1,7 @@
 ---
 # Makes sure all castra blueprints from the authentik-blueprints secret are
-# applied before the playbook goes on (Jenkins needs its OIDC client).
+# applied before the playbook goes on (Jenkins needs its OIDC client,
+# SonarQube its SAML provider).
 #
 # - authentik discovers new blueprint files only hourly (schedule
 #   blueprints_discovery) -> trigger the discovery right away
@@ -15,7 +16,7 @@
   ansible.builtin.set_fact:
     authentik_api: "https://{{ authentik_host }}/api/v3"
     authentik_blueprint_dir: "mounted/secret-authentik-blueprints/"
-    authentik_blueprint_names: [castra-users, castra-jenkins]
+    authentik_blueprint_names: [castra-users, castra-jenkins, castra-sonarqube]
 
 - name: Look up castra blueprint instances
   ansible.builtin.uri:

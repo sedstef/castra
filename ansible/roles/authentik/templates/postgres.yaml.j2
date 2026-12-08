@@ -76,7 +76,7 @@ spec:
         runAsNonRoot: true
       containers:
         - name: postgres
-          image: {{ authentik_postgres_image }}
+          image: {{ postgres_image }}
           env:
             - name: POSTGRES_DB
               value: authentik

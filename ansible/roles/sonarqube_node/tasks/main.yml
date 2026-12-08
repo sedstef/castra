@@ -1,0 +1,19 @@
+---
+# Kernel settings SonarQube's embedded Elasticsearch requires (checked at
+# startup by its bootstrap checks). Set on the node by Ansible instead of the
+# chart's init container, which would have to run privileged.
+
+- name: Set the kernel parameters for Elasticsearch
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-sonarqube.conf
+    sysctl_set: true
+    state: present
+  loop:
+    - name: vm.max_map_count
+      value: "524288"
+    - name: fs.file-max
+      value: "131072"
+  loop_control:
+    label: "{{ item.name }}"

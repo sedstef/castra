@@ -1,6 +1,7 @@
 ---
 # Provisions three Hetzner Cloud hosts (control plane, apps, agents) and joins
-# them into a MicroK8s cluster, then deploys the services (authentik, Jenkins).
+# them into a MicroK8s cluster, then deploys the services (authentik, Jenkins,
+# SonarQube).
 
 - import_playbook: infrastructure/hcluster.yml
 
@@ -20,6 +21,12 @@
   hosts: state_node
   roles:
     - state_volume
+
+# the state node also runs SonarQube (sonarqube_node_name)
+- name: Prepare the SonarQube node
+  hosts: state_node
+  roles:
+    - sonarqube_node
 
 - name: Deploy the cluster services
   hosts: localhost
@@ -49,6 +56,10 @@
     - name: Deploy Jenkins
       ansible.builtin.include_role:
         name: jenkins
+
+    - name: Deploy SonarQube
+      ansible.builtin.include_role:
+        name: sonarqube
 
     - name: Save TLS certificates to the state volume
       ansible.builtin.include_role:

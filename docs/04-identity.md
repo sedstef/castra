@@ -55,9 +55,9 @@
 
 ## SSO Clients
 
-- one blueprint per client, all in Secret `authentik-blueprints` (`castra-users.yaml`, `castra-jenkins.yaml`)
+- one blueprint per client, all in Secret `authentik-blueprints` (`castra-users.yaml`, `castra-jenkins.yaml`, `castra-sonarqube.yaml`)
 - Jenkins: OIDC provider + application, blueprint `castra-jenkins` (see Jenkins chapter)
-- TODO: SonarQube -> SAML provider (Community supports SAML, not OIDC), group sync
+- SonarQube: SAML provider + application, blueprint `castra-sonarqube` (see SonarQube chapter)
 
 ## Pitfalls with Blueprints
 

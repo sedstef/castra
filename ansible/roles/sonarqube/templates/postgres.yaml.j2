@@ -1,0 +1,109 @@
+# Postgres for SonarQube. Its data lives on the ims-ci-state volume of the
+# apps node (local PersistentVolume, StorageClass from role local_storage),
+# so projects, analyses and settings survive a cluster rebuild.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: sonarqube-postgres
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-state
+  claimRef:
+    namespace: {{ sonarqube_namespace }}
+    name: sonarqube-postgres
+  local:
+    path: {{ state_volume_mount }}/sonarqube-postgres
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: [{{ state_node_name }}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sonarqube-postgres
+  namespace: {{ sonarqube_namespace }}
+spec:
+  storageClassName: local-state
+  volumeName: sonarqube-postgres
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sonarqube-postgres
+  namespace: {{ sonarqube_namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: sonarqube-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: sonarqube-postgres
+  namespace: {{ sonarqube_namespace }}
+spec:
+  serviceName: sonarqube-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sonarqube-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sonarqube-postgres
+    spec:
+      # as the postgres user, not root (gosu hangs on these nodes, see the
+      # authentik Postgres); data directory prepared by role state_volume
+      securityContext:
+        runAsUser: {{ postgres_uid }}
+        runAsGroup: {{ postgres_uid }}
+        runAsNonRoot: true
+      containers:
+        - name: postgres
+          image: {{ postgres_image }}
+          env:
+            - name: POSTGRES_DB
+              value: sonarqube
+            - name: POSTGRES_USER
+              value: sonarqube
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sonarqube-secrets
+                  key: postgres-password
+            - name: PGDATA
+              value: /var/lib/postgresql/18/docker
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, sonarqube, -d, sonarqube]
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/18/docker
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: sonarqube-postgres

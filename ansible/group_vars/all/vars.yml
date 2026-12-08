@@ -11,6 +11,11 @@ kubeconfig: ~/.kube/ims-ci@hetzner.yaml
 state_volume_mount: /mnt/ims-ci-state
 state_node_name: apps
 
+# Postgres for authentik and SonarQube (one instance each, on the state
+# volume). uid/gid of the postgres user in the Alpine postgres image.
+postgres_image: "docker.io/library/postgres:18.7-alpine3.24@sha256:7cfc08c81cabfd5aa1c0d7673bbabb76e87ec891e799f33cfe3ebc40e1f9e00e"
+postgres_uid: 70
+
 # Local port of the SSH tunnel to the MicroK8s registry (localhost:32000 on
 # the control plane), used to push images built on the Ansible controller.
 registry_tunnel_port: 15000
@@ -35,6 +40,9 @@ tls_state_secrets:
   - namespace: jenkins
     name: jenkins-tls
     certificate: jenkins-tls
+  - namespace: sonarqube
+    name: sonarqube-tls
+    certificate: sonarqube-tls
 
 # --- authentik -------------------------------------------------------------
 authentik_host: "auth.{{ ims_ci_domain }}"
@@ -44,9 +52,6 @@ authentik_namespace: authentik
 authentik_node_name: controlplane
 authentik_chart_version: "2026.8.7"
 authentik_image_digest: "sha256:1675a017c46ba7f4f15333aeafeeb64538c581673bcbcd36af872cdf7de4e7f7"
-# uid/gid of the postgres user in the Alpine postgres image
-postgres_uid: 70
-authentik_postgres_image: "docker.io/library/postgres:18.7-alpine3.24@sha256:7cfc08c81cabfd5aa1c0d7673bbabb76e87ec891e799f33cfe3ebc40e1f9e00e"
 # Vault-encrypted CSV of the users to pre-create, see users.example.csv.
 authentik_users_csv: "{{ playbook_dir }}/files/users.csv"
 
@@ -70,3 +75,24 @@ jenkins_oidc_client_id: jenkins
 # only members of these groups can open the Jenkins application in authentik
 jenkins_admin_group: ci-admins
 jenkins_developer_group: ci-developers
+
+# --- SonarQube -------------------------------------------------------------
+sonarqube_host: "sonarqube.{{ ims_ci_domain }}"
+sonarqube_namespace: sonarqube
+# next to the state volume (database, Elasticsearch indexes)
+sonarqube_node_name: apps
+# SonarSource chart, from its Helm repository (not published as OCI)
+sonarqube_chart_repo: https://SonarSource.github.io/helm-chart-sonarqube
+sonarqube_chart_version: "2026.5.1008"
+# Community Build (the chart's community.buildNumber), pinned by digest
+sonarqube_image_tag: "26.9.0.129388-community"
+sonarqube_image_digest: "sha256:c0f1160bccfa435db4168c2d7df69af3c3ea7bfeb87395613014048fb33a68c1"
+# uid of the sonarqube user in the official image
+sonarqube_uid: 1000
+# SAML service provider entity ID (sonar.auth.saml.applicationId), the
+# audience of the SAML provider in authentik (blueprint castra-sonarqube)
+sonarqube_saml_entity_id: sonarqube
+# authentik groups synchronised into SonarQube (created there by Ansible);
+# only members of these groups can open the SonarQube application in authentik
+sonarqube_admin_group: "{{ jenkins_admin_group }}"
+sonarqube_developer_group: "{{ jenkins_developer_group }}"

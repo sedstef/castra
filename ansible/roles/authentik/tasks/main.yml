@@ -80,6 +80,7 @@
         # only keys ending in .yaml are discovered by authentik
         castra-users.yaml: "{{ lookup('ansible.builtin.template', 'blueprint-users.yaml.j2') }}"
         castra-jenkins.yaml: "{{ lookup('ansible.builtin.template', 'blueprint-jenkins.yaml.j2') }}"
+        castra-sonarqube.yaml: "{{ lookup('ansible.builtin.template', 'blueprint-sonarqube.yaml.j2') }}"
   no_log: true
 
 - name: Deploy Postgres for authentik
