@@ -75,6 +75,43 @@
 - `kubectl get nodes -o wide` -> all `Ready`
 - debugging on node: `microk8s status`, `microk8s kubectl`
 
+## Managing Kubernetes Resources (ADR)
+
+- status: accepted (2026-12-08)
+- context
+  - services need Kubernetes resources beyond Helm charts: StorageClass/PV/PVC, Postgres StatefulSet, Secrets, ClusterIssuers, authentik blueprints
+  - question: Jinja templates inside the Ansible roles, or plain manifests in a separate `k8s/` folder?
+  - constraints
+    - one command builds everything (`site.yml`), order matters: volume -> restore certificates -> issuers -> Postgres -> Helm -> backup
+    - secrets only via Ansible Vault, never in plain text in the repo
+    - some resources are generated: users blueprint from the vault-encrypted CSV, config Secret from the vault
+    - small nodes (2 vCPU / 4 GB) -> no extra controllers in the cluster
+- options
+  - A: manifests as Jinja templates in the roles (`ansible/roles/<service>/templates/*.yaml.j2`), applied with `kubernetes.core.k8s` / `kubernetes.core.helm`
+  - B: plain manifests in `k8s/<service>/` (optionally Kustomize), applied by Ansible
+  - C: plain manifests + GitOps controller (Argo CD / Flux) pulling from git
+- decision: A
+  - secrets and generated resources need Ansible anyway -> B splits each service into a plain part and an Ansible part
+  - one source for shared values (node names, volume paths, uid, image digests, host names): `group_vars/all/vars.yml`
+    - B would duplicate them or add Kustomize as a second templating system next to Jinja
+  - Ansible stays the single place for ordering and idempotency
+  - most of the remaining services (Jenkins, SonarQube) are Helm charts -> little raw YAML left
+  - C rejected: controller costs RAM on the small nodes, and continuous reconciliation is at odds with the disposable cluster
+- rules to keep templates close to plain Kubernetes
+  - one `templates/*.yaml.j2` per concern, valid Kubernetes manifest apart from `{{ var }}` substitutions, no logic
+    - exception: generated content (users blueprint)
+  - secret values only from Ansible Vault, never written to files in the repo
+  - Helm values in a separate `values.yaml.j2` per chart
+  - preview changes with `ansible-playbook ansible/site.yml --check --diff`
+- consequences
+  - `+` one tool, one entry point, one place for variables
+  - `+` secrets and generated resources handled the same way as static ones
+  - `-` no `kubectl apply -f` / `kubectl diff` on the repo, manifests have to be rendered by Ansible first
+  - `-` schema validation (e.g. kubeconform) needs a render step
+- revisit when
+  - GitOps is introduced, or several people maintain the cluster without Ansible
+  - the amount of static raw YAML grows considerably
+
 ## Security
 
 - TODO: API server exposed on public IP (port 16443) -> firewall?
