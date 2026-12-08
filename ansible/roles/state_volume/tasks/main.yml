@@ -24,5 +24,8 @@
   loop:
     - dir: authentik-postgres
       uid: "{{ postgres_uid }}"
+    # TLS certificates and the ACME account key (role tls_state)
+    - dir: tls
+      uid: 0
   loop_control:
     label: "{{ item.dir }}"

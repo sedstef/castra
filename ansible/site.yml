@@ -26,6 +26,23 @@
   gather_facts: no
   environment:
     K8S_AUTH_KUBECONFIG: "{{ kubeconfig | expanduser }}"
-  roles:
-    - cluster_issuer
-    - authentik
+  tasks:
+    # first, so saved certificates are back before cert-manager could
+    # request new ones (Let's Encrypt rate limits)
+    - name: Restore TLS certificates from the state volume
+      ansible.builtin.include_role:
+        name: tls_state
+        tasks_from: restore
+
+    - name: Create the ClusterIssuers
+      ansible.builtin.include_role:
+        name: cluster_issuer
+
+    - name: Deploy authentik
+      ansible.builtin.include_role:
+        name: authentik
+
+    - name: Save TLS certificates to the state volume
+      ansible.builtin.include_role:
+        name: tls_state
+        tasks_from: backup

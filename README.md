@@ -148,11 +148,30 @@ ansible-vault edit ansible/files/users.csv
 ansible-playbook ansible/site.yml
 ```
 
+To dump the predifed user database use
+```
+ansible-vault view ansible/files/users.csv
+```
+
+To get the built-in admin display the vault:
+```
+ansible-vault view ansible/group_vars/all/vault.yml
+```
+
+
 authentik picks up the change within about a minute (Directory → Users in the admin UI).
 User data lives in Postgres on the `ims-ci-state` Volume, so it survives a teardown.
 
-The certificate comes from `letsencrypt-staging` by default (browser warning) to avoid Let's Encrypt rate limits while iterating;
-set `cert_issuer: letsencrypt-prod` in `ansible/group_vars/all/vars.yml` once the setup is stable.
+## TLS certificates
+
+Certificates come from Let's Encrypt (`cert_issuer: letsencrypt-prod` in `ansible/group_vars/all/vars.yml`; `letsencrypt-staging` for testing, untrusted by browsers).
+They are kept on the `ims-ci-state` Volume (`/mnt/ims-ci-state/tls`, root-only), together with the ACME account key:
+
+- `site.yml` restores them before cert-manager starts, and saves them again at the end of the run.
+- `delete_site.yml` saves them before deleting the servers, which also covers certificates renewed in the meantime.
+
+This is needed because Let's Encrypt issues at most 5 certificates per host name and week:
+without it, every rebuild would request a new certificate, and the sixth rebuild in a week would end up without valid TLS.
 
 ## Usage
 After the playbook finish deployment all services should be up and running.
@@ -165,6 +184,6 @@ Authentik runs at
 ansible-playbook ansible/delete_site.yml
 ```
 
-This deletes all servers, and with them the MicroK8s cluster.
+This saves the TLS certificates to the Volume (see above), then deletes all servers, and with them the MicroK8s cluster.
 The primary IP, the SSH key and the `ims-ci-state` Volume are kept,
 so re-running `ansible/site.yml` recreates the cluster under the same IP address.

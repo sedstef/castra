@@ -1,0 +1,85 @@
+---
+# Saves TLS secrets (certificates and the ACME account key) as files on the
+# state volume, so the next rebuild reuses them (see restore.yml). Runs at the
+# end of site.yml and before teardown in delete_site.yml, which also covers
+# certificates cert-manager renewed while the cluster was running.
+#
+# tls_state_wait: wait for the certificates to become Ready first (site.yml,
+# right after the ingress was created); off for teardown, where only what is
+# already Ready gets saved.
+
+- name: Wait for the certificates to be issued
+  kubernetes.core.k8s_info:
+    api_version: cert-manager.io/v1
+    kind: Certificate
+    namespace: "{{ item.namespace }}"
+    name: "{{ item.certificate }}"
+    wait: true
+    wait_condition:
+      type: Ready
+      status: "True"
+    wait_timeout: 300
+  loop: "{{ tls_state_secrets | selectattr('certificate', 'defined') }}"
+  loop_control:
+    label: "{{ item.namespace }}/{{ item.certificate }}"
+  when: tls_state_wait | default(true)
+
+- name: Look up the certificates
+  kubernetes.core.k8s_info:
+    api_version: cert-manager.io/v1
+    kind: Certificate
+    namespace: "{{ item.namespace }}"
+    name: "{{ item.certificate }}"
+  loop: "{{ tls_state_secrets | selectattr('certificate', 'defined') }}"
+  loop_control:
+    label: "{{ item.namespace }}/{{ item.certificate }}"
+  register: tls_certs
+
+- name: Look up the TLS secrets
+  kubernetes.core.k8s_info:
+    kind: Secret
+    namespace: "{{ item.namespace }}"
+    name: "{{ item.name }}"
+  loop: "{{ tls_state_secrets }}"
+  loop_control:
+    label: "{{ item.namespace }}/{{ item.name }}"
+  register: tls_live
+  no_log: true
+
+- name: Save the TLS secrets to the state volume
+  # Only Ready certificates whose secret already comes from the configured
+  # issuer (right after switching the issuer, the old certificate can still
+  # be reported Ready for a moment), and only the
+  # fields needed to recreate the secret: cert-manager's labels and
+  # annotations stay, cluster-specific metadata (uid, resourceVersion, ...)
+  # is dropped.
+  ansible.builtin.copy:
+    dest: "{{ state_volume_mount }}/tls/{{ secret.metadata.namespace }}--{{ secret.metadata.name }}.json"
+    content: "{{ {
+        'apiVersion': 'v1',
+        'kind': 'Secret',
+        'type': secret.type,
+        'metadata': {
+          'name': secret.metadata.name,
+          'namespace': secret.metadata.namespace,
+          'labels': secret.metadata.labels | default({}),
+          'annotations': secret.metadata.annotations | default({}) },
+        'data': secret.data } | to_nice_json }}"
+    owner: root
+    group: root
+    mode: "0600"
+  delegate_to: "{{ groups['state_node'][0] }}"
+  when:
+    - item.resources | length > 0
+    - cert_ready
+  vars:
+    secret: "{{ item.resources[0] }}"
+    cert: "{{ tls_certs.results | selectattr('item.name', 'equalto', item.item.name) | map(attribute='resources') | first | default([{}]) }}"
+    cert_ready: "{{ item.item.certificate is not defined
+      or (cert | length > 0
+          and (cert[0].status.conditions | default([]) | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length > 0)
+          and (secret.metadata.annotations | default({})).get('cert-manager.io/issuer-name') == cert[0].spec.issuerRef.name) }}"
+  loop: "{{ tls_live.results }}"
+  loop_control:
+    label: "{{ item.item.namespace }}/{{ item.item.name }}"
+  no_log: true

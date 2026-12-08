@@ -38,6 +38,29 @@
   - TODO: SonarQube data, Jenkins jobs
 - comparison: Volume vs. Object Storage (manual access keys)
 
+## TLS Certificates on the State Volume
+
+- NOTE: not planned at this point - the project description puts certificate reuse under milestone 5 (backup and restore);
+  it had to be pulled forward because of the technical reality of a disposable cluster:
+  - every rebuild = new cluster = new cert-manager = new certificate request
+  - Let's Encrypt limit: 5 certificates per exact set of host names per 7 days
+  - -> with frequent teardown/setup (the whole point of the design) the limit is hit within days,
+    and `auth.` (later `jenkins.`, `sonar.`) would be left without a valid certificate for the rest of the week
+  - staging CA as workaround only during development: browsers don't trust it, so login via SSO isn't usable
+- role `tls_state`, list of secrets in `tls_state_secrets` (`group_vars/all/vars.yml`)
+  - TLS secret per ingress (`authentik-tls`) + ACME account key (`letsencrypt-prod-account-key`, no new account per rebuild)
+  - stored as JSON in `/mnt/ims-ci-state/tls/<namespace>--<name>.json`, `root:root 0600`
+- restore: first step of the service play in `site.yml`, before the ClusterIssuers and ingresses exist
+  - only secrets missing in the cluster -> re-runs never replace a newer certificate with an older copy
+  - cert-manager accepts the restored secret (matching host names + issuer annotation), renews only when due
+- backup: last step of `site.yml` + first play of `delete_site.yml` (best effort, does not block the teardown)
+  - only Ready certificates whose secret comes from the configured issuer
+    (right after switching staging -> prod the old certificate is briefly still reported Ready)
+  - cluster-specific metadata (uid, resourceVersion, managedFields) dropped, cert-manager labels/annotations kept
+- security: private keys on the volume, same trust level as the Postgres data there
+  - TODO: encrypt (part of the encrypted backups in milestone 5)
+- TODO: verify after the next rebuild: no new certificate requested (`kubectl get certificaterequest -A`)
+
 ## Host Access
 
 - SSH key registered at Hetzner, injected at server creation

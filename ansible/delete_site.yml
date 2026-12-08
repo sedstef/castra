@@ -1,10 +1,54 @@
 ---
-# Deletes all Hetzner Cloud servers. The reserved primary IP, the registered
+# Saves the TLS certificates to the state volume, then deletes all Hetzner
+# Cloud servers. The reserved primary IP, the registered
 # SSH key and the ims-ci-state Volume are kept: the IP so re-running site.yml
 # gives back the same address (needed for the ims-ci.sedelmaier.at DNS
 # record), the volume so SonarQube/Jenkins state survives the rebuild - see
 # README "Persistent state (SonarQube/Jenkins)". Hetzner auto-detaches
 # volumes when their server is deleted, so nothing extra is needed here.
+
+- name: Save TLS certificates to the state volume
+  hosts: localhost
+  gather_facts: no
+
+  environment:
+    HCLOUD_TOKEN: "{{ hcloud_token | default('') }}"
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig | expanduser }}"
+
+  tasks:
+    - name: Load Hetzner API token from .env
+      ansible.builtin.set_fact:
+        hcloud_token: "{{ (lookup('file', playbook_dir + '/../.env') | regex_search('HCLOUD_TOKEN=(.*)', '\\1'))[0] | trim }}"
+      no_log: true
+
+    - name: Look up the apps server, which holds the state volume
+      hetzner.hcloud.hcloud_server_info:
+        name: apps
+      register: apps_info
+
+    - name: Add the apps server to the inventory
+      add_host:
+        name: "{{ apps_info.hcloud_server_info[0].ipv4_address }}"
+        groups: state_node
+        ansible_user: root
+        ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
+      when: apps_info.hcloud_server_info | length > 0
+
+    # Saves certificates cert-manager renewed since the last site.yml run.
+    # Best effort: a broken or half-built cluster must not block the teardown.
+    - name: Save TLS certificates
+      when: apps_info.hcloud_server_info | length > 0
+      block:
+        - name: Save TLS certificates
+          ansible.builtin.include_role:
+            name: tls_state
+            tasks_from: backup
+          vars:
+            tls_state_wait: false
+      rescue:
+        - name: Report that the certificates could not be saved
+          ansible.builtin.debug:
+            msg: "TLS certificates not saved, the next site.yml run may request new ones"
 
 - name: Delete all Hetzner Cloud servers
   hosts: localhost

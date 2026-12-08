@@ -1,0 +1,54 @@
+---
+# Puts TLS secrets saved on the state volume back into a freshly built
+# cluster, before cert-manager gets the chance to request new certificates.
+# cert-manager accepts a restored secret as long as it still matches the
+# Certificate (host names, issuer annotation, not about to expire) and
+# only renews it when due. Secrets already in the cluster are left alone, so
+# re-running site.yml never replaces a newer certificate with an older copy.
+
+- name: Look up the TLS secrets in the cluster
+  kubernetes.core.k8s_info:
+    kind: Secret
+    namespace: "{{ item.namespace }}"
+    name: "{{ item.name }}"
+  loop: "{{ tls_state_secrets }}"
+  loop_control:
+    label: "{{ item.namespace }}/{{ item.name }}"
+  register: tls_live
+  no_log: true
+
+- name: Read the saved copies of missing secrets from the state volume
+  ansible.builtin.slurp:
+    src: "{{ state_volume_mount }}/tls/{{ item.item.namespace }}--{{ item.item.name }}.json"
+  delegate_to: "{{ groups['state_node'][0] }}"
+  when: item.resources | length == 0
+  loop: "{{ tls_live.results }}"
+  loop_control:
+    label: "{{ item.item.namespace }}/{{ item.item.name }}"
+  register: tls_saved
+  # no saved copy yet (first run): cert-manager issues a new certificate
+  failed_when: false
+  no_log: true
+
+- name: Create the namespaces of the secrets to restore
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ item }}"
+  loop: "{{ tls_saved.results | selectattr('content', 'defined') | map(attribute='item.item.namespace') | unique }}"
+
+- name: Restore the TLS secrets
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ item.content | b64decode | from_json }}"
+  loop: "{{ tls_saved.results | selectattr('content', 'defined') }}"
+  loop_control:
+    label: "{{ item.item.item.namespace }}/{{ item.item.item.name }}"
+  no_log: true
+
+- name: Report restored secrets
+  ansible.builtin.debug:
+    msg: "restored from the state volume: {{ tls_saved.results | selectattr('content', 'defined') | map(attribute='item.item') | map(attribute='name') | list }}"

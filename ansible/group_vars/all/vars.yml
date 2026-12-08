@@ -11,12 +11,23 @@ kubeconfig: ~/.kube/ims-ci@hetzner.yaml
 state_volume_mount: /mnt/ims-ci-state
 state_node_name: apps
 
-# cert-manager ClusterIssuer used by the ingresses. Keep letsencrypt-staging
-# while iterating (Let's Encrypt rate limits), switch to letsencrypt-prod
-# once the setup is stable.
-cert_issuer: letsencrypt-staging
+# cert-manager ClusterIssuer used by the ingresses (letsencrypt-staging or
+# letsencrypt-prod). Certificates are kept on the state volume across
+# rebuilds (role tls_state), so a rebuild doesn't count against Let's
+# Encrypt's limit of 5 certificates per hostname and week.
+cert_issuer: letsencrypt-prod
 # Optional contact address for Let's Encrypt expiry notices.
 acme_email: ""
+
+# Secrets saved to / restored from the state volume by role tls_state.
+# `certificate`: the cert-manager Certificate that owns the secret; the
+# secret is only saved once that certificate is Ready.
+tls_state_secrets:
+  - namespace: cert-manager
+    name: "{{ cert_issuer }}-account-key"
+  - namespace: authentik
+    name: authentik-tls
+    certificate: authentik-tls
 
 # --- authentik -------------------------------------------------------------
 authentik_host: "auth.{{ ims_ci_domain }}"

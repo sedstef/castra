@@ -29,7 +29,7 @@
   - TODO: check RAM on `controlplane` (k8s + ingress + authentik) during the resource evaluation
   - `AUTHENTIK_WEB__WORKERS=1`, memory limits 1 Gi server/worker
 - config entirely from Secret `authentik-config` (chart `authentik.existingSecret`), values from Ansible Vault
-- ingress `auth.ims-ci.sedelmaier.at`, class `public`, cert-manager ClusterIssuer (`cert_issuer`, staging while iterating)
+- ingress `auth.ims-ci.sedelmaier.at`, class `public`, cert-manager ClusterIssuer `letsencrypt-prod` (`cert_issuer`), certificate kept on the state volume (see Infrastructure)
 - bootstrap: `AUTHENTIK_BOOTSTRAP_PASSWORD`/`_TOKEN` -> admin `akadmin`, only applied on first start (empty DB)
 
 ## Persistent Data
