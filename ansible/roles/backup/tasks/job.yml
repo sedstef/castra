@@ -1,0 +1,126 @@
+---
+# Runs a backup job (backup_action: backup, restore, verify), prints its log
+# and fails if it failed. The credentials are only in the cluster meanwhile.
+
+- name: Check that the backup credentials are configured
+  ansible.builtin.assert:
+    that:
+      - backup_nextcloud_url | default('') | length > 0
+      - backup_nextcloud_user | default('') | length > 0
+      - backup_nextcloud_password | default('') | length > 0
+      - backup_restic_password | default('') | length > 0
+    fail_msg: >-
+      backup_nextcloud_url, backup_nextcloud_user, backup_nextcloud_password
+      or backup_restic_password is missing in the vault,
+      see README "Backup and restore". To run without backups:
+      -e backup_enabled=false
+    quiet: true
+  no_log: false
+
+- name: Run the job
+  block:
+    - name: Create the backup namespace
+      kubernetes.core.k8s:
+        state: present
+        definition: {apiVersion: v1, kind: Namespace, metadata: {name: "{{ backup_namespace }}"}}
+
+    - name: Create the backup credentials
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: backup-credentials
+            namespace: "{{ backup_namespace }}"
+          type: Opaque
+          stringData:
+            restic-password: "{{ backup_restic_password }}"
+            # rclone needs the user's files endpoint for chunked uploads
+            nextcloud-url: "{{ backup_nextcloud_url | regex_replace('/+$', '') }}/remote.php/dav/files/{{ backup_nextcloud_user | urlencode }}"
+            nextcloud-user: "{{ backup_nextcloud_user }}"
+            nextcloud-password: "{{ backup_nextcloud_password }}"
+      no_log: true
+
+    - name: Create the backup scripts
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: backup-scripts
+            namespace: "{{ backup_namespace }}"
+          data:
+            backup.sh: "{{ lookup('ansible.builtin.file', 'backup.sh') }}"
+            restore.sh: "{{ lookup('ansible.builtin.file', 'restore.sh') }}"
+            verify-restore.sh: "{{ lookup('ansible.builtin.file', 'verify-restore.sh') }}"
+            verify-db.sh: "{{ lookup('ansible.builtin.file', 'verify-db.sh') }}"
+
+    # jobs are immutable: remove the one of the previous run
+    - name: Remove the previous job
+      kubernetes.core.k8s:
+        state: absent
+        api_version: batch/v1
+        kind: Job
+        name: "state-{{ backup_action }}"
+        namespace: "{{ backup_namespace }}"
+        delete_options: {propagationPolicy: Foreground}
+        wait: true
+
+    - name: Start the job
+      kubernetes.core.k8s:
+        state: present
+        template: job.yaml.j2
+
+    - name: Wait for the job to finish
+      kubernetes.core.k8s_info:
+        api_version: batch/v1
+        kind: Job
+        name: "state-{{ backup_action }}"
+        namespace: "{{ backup_namespace }}"
+      register: backup_job
+      until: >-
+        backup_job.resources | default([]) | length > 0 and
+        backup_job.resources[0].status.conditions | default([])
+        | selectattr('type', 'in', ['Complete', 'Failed']) | selectattr('status', 'equalto', 'True') | list | length > 0
+      retries: "{{ (backup_timeout_minutes * 6) | int }}"
+      delay: 10
+
+    - name: Find the job's pod
+      kubernetes.core.k8s_info:
+        kind: Pod
+        namespace: "{{ backup_namespace }}"
+        label_selectors: ["batch.kubernetes.io/job-name=state-{{ backup_action }}"]
+      register: backup_pod
+
+    - name: Read the job's logs
+      kubernetes.core.k8s_log:
+        namespace: "{{ backup_namespace }}"
+        name: "{{ backup_pod.resources[0].metadata.name }}"
+        container: "{{ item }}"
+      loop: "{{ ['restic'] + (['authentik', 'sonarqube'] if backup_action == 'verify' else []) }}"
+      register: backup_logs
+      # a container that never started has no log
+      failed_when: false
+
+    - name: Show the job's logs
+      ansible.builtin.debug:
+        msg: "{{ item.log_lines | default(['no log']) }}"
+      loop: "{{ backup_logs.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Fail if the job failed
+      ansible.builtin.assert:
+        that: backup_job.resources[0].status.succeeded | default(0) > 0
+        fail_msg: "job state-{{ backup_action }} failed, see its log above"
+        quiet: true
+
+  always:
+    - name: Remove the backup credentials from the cluster
+      kubernetes.core.k8s:
+        state: absent
+        kind: Secret
+        name: backup-credentials
+        namespace: "{{ backup_namespace }}"

@@ -1,0 +1,14 @@
+---
+# Backs up the state volume to Nextcloud without tearing the cluster down.
+# The services are stopped for the duration of the backup.
+
+- name: Back up the state volume
+  hosts: localhost
+  gather_facts: no
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig | expanduser }}"
+  tasks:
+    - name: Back up the state volume
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: backup

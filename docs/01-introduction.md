@@ -23,5 +23,7 @@ This project uses only the existing 4 layers; layer 5, including LLM-based CodeQ
 - 03 Kubernetes Cluster: MicroK8s install, addons, join, access, ADR on managing Kubernetes resources
 - 04 Central User Management: Authentik, users from CSV, persistent data
 - 05 Jenkins: deployment, configuration as code, login via authentik
-- TODO: SonarQube, pipelines, evaluation
+- 06 SonarQube: deployment, login via authentik, analysis token
+- 07 Backup and restore: encrypted backups on Nextcloud
+- TODO: pipelines, evaluation
 -->

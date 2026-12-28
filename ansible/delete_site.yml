@@ -1,13 +1,13 @@
 ---
-# Saves the TLS certificates to the state volume, then deletes all Hetzner
-# Cloud servers. The reserved primary IP, the registered
+# Saves the TLS certificates to the state volume, backs the volume up to
+# Nextcloud (encrypted, role backup), then deletes all Hetzner Cloud servers. The reserved primary IP, the registered
 # SSH key and the ims-ci-state Volume are kept: the IP so re-running site.yml
 # gives back the same address (needed for the ims-ci.sedelmaier.at DNS
 # record), the volume so SonarQube/Jenkins state survives the rebuild - see
 # README "Persistent state (SonarQube/Jenkins)". Hetzner auto-detaches
 # volumes when their server is deleted, so nothing extra is needed here.
 
-- name: Save TLS certificates to the state volume
+- name: Save the state
   hosts: localhost
   gather_facts: no
 
@@ -49,6 +49,17 @@
         - name: Report that the certificates could not be saved
           ansible.builtin.debug:
             msg: "TLS certificates not saved, the next site.yml run may request new ones"
+
+    # A failed backup stops the teardown, before anything is deleted.
+    - name: Back up the state volume
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: backup
+      vars:
+        backup_restart: false
+      when:
+        - backup_enabled | bool
+        - apps_info.hcloud_server_info | length > 0
 
 - name: Delete all Hetzner Cloud servers
   hosts: localhost

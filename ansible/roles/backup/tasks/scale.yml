@@ -1,0 +1,28 @@
+---
+# Scales the services that use the state volume to backup_replicas, one after
+# the other. Services that don't exist (half-built cluster) are skipped.
+
+- name: Look up the services
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: "{{ item.kind }}"
+    name: "{{ item.name }}"
+    namespace: "{{ item.namespace }}"
+  loop: "{{ backup_services if backup_replicas == 0 else backup_services | reverse }}"
+  loop_control:
+    label: "{{ item.namespace }}/{{ item.name }}"
+  register: backup_found
+
+- name: "Scale the services to {{ backup_replicas }}"
+  kubernetes.core.k8s_scale:
+    api_version: apps/v1
+    kind: "{{ item.item.kind }}"
+    name: "{{ item.item.name }}"
+    namespace: "{{ item.item.namespace }}"
+    replicas: "{{ backup_replicas }}"
+    wait: true
+    wait_timeout: 600
+  when: item.resources | length > 0
+  loop: "{{ backup_found.results }}"
+  loop_control:
+    label: "{{ item.item.namespace }}/{{ item.item.name }}"

@@ -58,7 +58,7 @@
     (right after switching staging -> prod the old certificate is briefly still reported Ready)
   - cluster-specific metadata (uid, resourceVersion, managedFields) dropped, cert-manager labels/annotations kept
 - security: private keys on the volume, same trust level as the Postgres data there
-  - TODO: encrypt (part of the encrypted backups in milestone 5)
+  - only encrypted in the backups (see Backup and Restore), not on the Volume itself
 - TODO: verify after the next rebuild: no new certificate requested (`kubectl get certificaterequest -A`)
 
 ## Host Access

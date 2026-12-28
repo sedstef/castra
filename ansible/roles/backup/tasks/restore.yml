@@ -1,0 +1,21 @@
+---
+# Restores the latest backup if the state volume is empty, i.e. new. A volume
+# with data is never touched.
+
+- name: Look for data on the state volume
+  ansible.builtin.stat:
+    path: "{{ state_volume_mount }}/{{ item }}"
+  delegate_to: "{{ groups['state_node'][0] }}"
+  loop:
+    - authentik-postgres/PG_VERSION
+    - sonarqube-postgres/PG_VERSION
+    # left by an aborted restore
+    - .restore-in-progress
+  register: backup_state_files
+
+- name: Restore the latest backup onto the empty volume
+  ansible.builtin.include_tasks: job.yml
+  vars: {backup_action: restore}
+  when: >-
+    backup_state_files.results[2].stat.exists
+    or not (backup_state_files.results[0].stat.exists or backup_state_files.results[1].stat.exists)

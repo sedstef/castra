@@ -117,3 +117,27 @@ sonarqube_admin_group: "{{ jenkins_admin_group }}"
 sonarqube_developer_group: "{{ jenkins_developer_group }}"
 # technical SonarQube user the Jenkins pipelines analyse with
 sonarqube_jenkins_user: jenkins
+
+# --- Backup ----------------------------------------------------------------
+# The state volume, encrypted by restic and uploaded to Nextcloud by rclone
+# (role backup). false: teardown without a backup, no restore onto an empty
+# volume.
+backup_enabled: true
+backup_namespace: backup
+# folder castra-backup of the Nextcloud user in the vault (backup_nextcloud_*)
+backup_repository: "rclone:nextcloud:castra-backup"
+# older backups are deleted
+backup_keep_last: 5
+backup_timeout_minutes: 60
+backup_restic_image: "docker.io/restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a"
+backup_rclone_image: "docker.io/rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134"
+# verify_backup.yml restores into a scratch directory on this node
+backup_verify_node_name: controlplane
+# everything that writes to the state volume, in the order it is stopped
+backup_services:
+  - {namespace: jenkins, kind: StatefulSet, name: jenkins}
+  - {namespace: sonarqube, kind: StatefulSet, name: sonarqube-sonarqube}
+  - {namespace: authentik, kind: Deployment, name: authentik-server}
+  - {namespace: authentik, kind: Deployment, name: authentik-worker}
+  - {namespace: sonarqube, kind: StatefulSet, name: sonarqube-postgres}
+  - {namespace: authentik, kind: StatefulSet, name: authentik-postgres}

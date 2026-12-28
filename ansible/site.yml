@@ -34,7 +34,15 @@
   environment:
     K8S_AUTH_KUBECONFIG: "{{ kubeconfig | expanduser }}"
   tasks:
-    # first, so saved certificates are back before cert-manager could
+    # only if the state volume is empty (lost and created again); before
+    # everything that reads from it
+    - name: Restore the state volume from the latest backup
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: restore
+      when: backup_enabled | bool
+
+    # early, so saved certificates are back before cert-manager could
     # request new ones (Let's Encrypt rate limits)
     - name: Restore TLS certificates from the state volume
       ansible.builtin.include_role:

@@ -1,0 +1,33 @@
+---
+# Backs up the state volume to Nextcloud. The services are stopped
+# meanwhile, so the databases are copied in a consistent state.
+#
+# backup_restart: start the services again afterwards. Off for the teardown,
+# where they are only started again if the backup failed.
+
+- name: Back up the state volume
+  block:
+    - name: Stop the services
+      ansible.builtin.include_tasks: scale.yml
+      vars: {backup_replicas: 0}
+
+    - name: Run the backup job
+      ansible.builtin.include_tasks: job.yml
+      vars: {backup_action: backup}
+
+  rescue:
+    - name: Start the services again after the failed backup
+      ansible.builtin.include_tasks: scale.yml
+      vars: {backup_replicas: 1}
+
+    - name: Report the failed backup
+      ansible.builtin.fail:
+        msg: >-
+          Backup failed ({{ ansible_failed_result.msg | default('see above') }}).
+          The services were started again. To tear down without a backup (the
+          state volume is kept anyway): -e backup_enabled=false
+
+- name: Start the services again
+  ansible.builtin.include_tasks: scale.yml
+  vars: {backup_replicas: 1}
+  when: backup_restart | default(true)

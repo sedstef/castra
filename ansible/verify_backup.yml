@@ -1,0 +1,17 @@
+---
+# Tests the latest backup: restores it into a scratch directory in the
+# cluster, starts both databases from it and reads them completely. The state
+# volume and the running services are not touched.
+
+- name: Verify the latest backup
+  hosts: localhost
+  gather_facts: no
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig | expanduser }}"
+  tasks:
+    - name: Restore and check the latest backup
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: job
+      vars:
+        backup_action: verify

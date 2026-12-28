@@ -292,6 +292,50 @@ The embedded Elasticsearch needs `vm.max_map_count=524288` on the `apps` node; t
 ansible-playbook ansible/delete_site.yml
 ```
 
-This saves the TLS certificates to the Volume (see above), then deletes all servers, and with them the MicroK8s cluster.
+This saves the TLS certificates to the Volume (see above), backs the Volume up to Nextcloud (see below),
+then deletes all servers, and with them the MicroK8s cluster.
+If the backup fails, nothing is deleted; `-e backup_enabled=false` tears down without a backup.
 The primary IP, the SSH key and the `ims-ci-state` Volume are kept,
 so re-running `ansible/site.yml` recreates the cluster under the same IP address.
+
+## Backup and restore
+
+The `ims-ci-state` Volume is backed up to the folder `castra-backup` in a Nextcloud account.
+[restic](https://restic.net) encrypts the data in the cluster, before the upload; the last 5 backups are kept (`backup_keep_last` in `vars.yml`).
+Settings: "Backup" in `ansible/group_vars/all/vars.yml`.
+
+| Command                                    | What it does                                                                  |
+|--------------------------------------------|-------------------------------------------------------------------------------|
+| `ansible-playbook ansible/delete_site.yml` | backs up, then tears down                                                     |
+| `ansible-playbook ansible/backup.yml`      | backs up only; the services are stopped meanwhile                             |
+| `ansible-playbook ansible/verify_backup.yml` | tests the latest backup: restores it to a scratch directory, starts both databases from it and reads them; the running services are not touched |
+
+**Restore:** nothing to do by hand.
+If the Volume was lost, `ansible/site.yml` creates a new one and restores the latest backup onto it, before any service starts.
+A Volume that already holds data is never overwritten.
+To start with empty services instead, add `-e backup_enabled=false`.
+
+**The Vault password is needed to restore:** the backups are encrypted with `backup_restic_password` from the vault.
+Without `.vault-pass` and `vault.yml` they are unreadable.
+
+### Access to Nextcloud
+
+Needed once:
+
+1. In Nextcloud, open Settings > Security > Devices & sessions and create an **app password**.
+   It gives access to all files of the account, so best use an own Nextcloud user for the backups.
+   Needed space: the Volume currently holds about 400 MB of data to back up, later backups only add what changed.
+2. Add the access to the vault:
+
+   ```
+   ansible-vault edit ansible/group_vars/all/vault.yml
+
+   backup_nextcloud_url: "https://cloud.example.com"
+   backup_nextcloud_user: "..."
+   backup_nextcloud_password: "<app password>"
+   ```
+
+   `backup_nextcloud_url` is the address of the Nextcloud start page, without `/remote.php/...`;
+   `backup_nextcloud_user` is the user name, not the e-mail address.
+
+To revoke the access, delete the app password in Nextcloud.

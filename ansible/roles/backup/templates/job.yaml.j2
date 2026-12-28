@@ -1,0 +1,113 @@
+{% macro restic(script) %}
+- name: restic
+  image: {{ backup_restic_image }}
+  command: [sh, -c]
+  # rclone expects the password in its own (reversible) encoding
+  args:
+    - |
+      set -eu
+      RCLONE_CONFIG_NEXTCLOUD_PASS=$(rclone obscure - < /credentials/nextcloud-password)
+      export RCLONE_CONFIG_NEXTCLOUD_PASS
+      exec sh /scripts/{{ script }}.sh
+  env:
+    - {name: RESTIC_REPOSITORY, value: "{{ backup_repository }}"}
+    - {name: RESTIC_PASSWORD_FILE, value: /credentials/restic-password}
+    - {name: RESTIC_CACHE_DIR, value: /cache}
+    - {name: RESTIC_PROGRESS_FPS, value: "0.02"}
+    # rclone remote "nextcloud", configured through the environment only
+    - {name: RCLONE_CONFIG, value: ""}
+    - {name: RCLONE_CONFIG_NEXTCLOUD_TYPE, value: webdav}
+    - {name: RCLONE_CONFIG_NEXTCLOUD_VENDOR, value: nextcloud}
+    - name: RCLONE_CONFIG_NEXTCLOUD_URL
+      valueFrom: {secretKeyRef: {name: backup-credentials, key: nextcloud-url}}
+    - name: RCLONE_CONFIG_NEXTCLOUD_USER
+      valueFrom: {secretKeyRef: {name: backup-credentials, key: nextcloud-user}}
+    - {name: PATH, value: "/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+    - {name: KEEP_LAST, value: "{{ backup_keep_last }}"}
+  # root, since the files belong to different users; only the capabilities
+  # needed to read (backup) or to recreate them with their owners (restore)
+  securityContext:
+    runAsUser: 0
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+      add: {{ '[DAC_READ_SEARCH]' if script == 'backup' else '[CHOWN, DAC_OVERRIDE, FOWNER, FSETID]' }}
+  resources:
+    requests: {memory: 256Mi}
+    limits: {memory: 768Mi}
+  volumeMounts:
+    - {name: tools, mountPath: /tools}
+    - {name: cache, mountPath: /cache}
+    - {name: scripts, mountPath: /scripts}
+    - {name: credentials, mountPath: /credentials}
+{% if script == 'verify-restore' %}
+    - {name: restore, mountPath: /restore}
+{% else %}
+    - {name: state, mountPath: /state, readOnly: {{ (script == 'backup') | lower }}}
+{% endif %}
+{% endmacro %}
+# Runs one of the scripts in files/ with restic, which reaches Nextcloud
+# through rclone (WebDAV). backup_action: backup, restore or verify.
+{% set verify = backup_action == 'verify' %}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: state-{{ backup_action }}
+  namespace: {{ backup_namespace }}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: {{ backup_verify_node_name if verify else state_node_name }}
+      initContainers:
+        # the restic image has no rclone
+        - name: rclone
+          image: {{ backup_rclone_image }}
+          command: [cp, /usr/local/bin/rclone, /tools/rclone]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: tools, mountPath: /tools}
+{% if verify %}
+{{ restic('verify-restore') | indent(8, true) }}
+{% endif %}
+      containers:
+{% if verify %}
+{%   for db, table in [('authentik', 'authentik_core_user'), ('sonarqube', 'users')] %}
+        - name: {{ db }}
+          image: {{ postgres_image }}
+          command: [sh, /scripts/verify-db.sh, {{ db }}, {{ table }}]
+          securityContext:
+            runAsUser: {{ postgres_uid }}
+            runAsGroup: {{ postgres_uid }}
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {memory: 64Mi}
+            limits: {memory: 384Mi}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts}
+            - {name: restore, mountPath: /restore}
+{%   endfor %}
+{% else %}
+{{ restic(backup_action) | indent(8, true) }}
+{% endif %}
+      volumes:
+        - name: tools
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
+        - name: scripts
+          configMap: {name: backup-scripts}
+        - name: credentials
+          secret: {secretName: backup-credentials}
+{% if verify %}
+        - name: restore
+          emptyDir: {}
+{% else %}
+        - name: state
+          hostPath: {path: {{ state_volume_mount }}, type: Directory}
+{% endif %}
