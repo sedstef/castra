@@ -1,0 +1,123 @@
+---
+# Analysis token for the Jenkins pipelines. It belongs to a technical user
+# that may only create and analyse projects. SonarQube shows a token only once,
+# so it is kept in a Secret and reused; a new one is generated if that is gone
+# (cluster rebuild) or no longer valid. Result: sonarqube_jenkins_token, used
+# by role jenkins.
+
+- name: Create the technical user for Jenkins
+  ansible.builtin.uri:
+    url: "{{ sonarqube_api }}/v2/users-management/users"
+    method: POST
+    url_username: admin
+    url_password: "{{ sonarqube_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      login: "{{ sonarqube_jenkins_user }}"
+      name: Jenkins
+      local: true
+      # required by the API, but never used: random and not stored
+      password: "{{ lookup('ansible.builtin.password', '/dev/null', length=40) }}aA1!"
+    status_code: [200, 201, 400, 409]
+  register: sonarqube_jenkins_user_created
+  changed_when: sonarqube_jenkins_user_created.status in [200, 201]
+  failed_when: >-
+    sonarqube_jenkins_user_created.status not in [200, 201]
+    and 'already exists' not in (sonarqube_jenkins_user_created.json | default({}) | to_json)
+  no_log: true
+
+- name: Allow the technical user to create and analyse projects
+  ansible.builtin.uri:
+    url: "{{ sonarqube_api }}/permissions/add_user"
+    method: POST
+    url_username: admin
+    url_password: "{{ sonarqube_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      login: "{{ sonarqube_jenkins_user }}"
+      permission: "{{ item }}"
+    status_code: [204]
+  loop: [provisioning, scan]
+  # add_user is idempotent and answers 204 either way
+  changed_when: false
+
+- name: Read the stored token
+  kubernetes.core.k8s_info:
+    kind: Secret
+    name: jenkins-analysis-token
+    namespace: "{{ sonarqube_namespace }}"
+  register: sonarqube_token_secret
+  no_log: true
+
+- name: Take over the stored token
+  ansible.builtin.set_fact:
+    sonarqube_jenkins_token: "{{ (sonarqube_token_secret.resources | first).data.token | b64decode
+      if sonarqube_token_secret.resources else '' }}"
+  no_log: true
+
+- name: Check whether the stored token is still valid
+  ansible.builtin.uri:
+    url: "{{ sonarqube_api }}/authentication/validate"
+    headers:
+      Authorization: "Bearer {{ sonarqube_jenkins_token }}"
+    status_code: [200, 401]
+  register: sonarqube_token_valid
+  when: sonarqube_jenkins_token | length > 0
+  no_log: true
+
+- name: Generate a new token
+  when: not (sonarqube_token_valid.json | default({})).valid | default(false)
+  block:
+    # token names are unique per user; answers 204 even if there is none
+    - name: Revoke the previous token
+      ansible.builtin.uri:
+        url: "{{ sonarqube_api }}/user_tokens/revoke"
+        method: POST
+        url_username: admin
+        url_password: "{{ sonarqube_admin_password }}"
+        force_basic_auth: true
+        body_format: form-urlencoded
+        body:
+          login: "{{ sonarqube_jenkins_user }}"
+          name: jenkins
+        status_code: [204]
+      no_log: true
+
+    - name: Generate the token
+      ansible.builtin.uri:
+        url: "{{ sonarqube_api }}/user_tokens/generate"
+        method: POST
+        url_username: admin
+        url_password: "{{ sonarqube_admin_password }}"
+        force_basic_auth: true
+        body_format: form-urlencoded
+        body:
+          login: "{{ sonarqube_jenkins_user }}"
+          name: jenkins
+          # GLOBAL_ANALYSIS_TOKEN can't be generated for another user; the
+          # token is limited by the user's permissions anyway
+          type: USER_TOKEN
+      register: sonarqube_token_generated
+      changed_when: true
+      no_log: true
+
+    - name: Remember the new token
+      ansible.builtin.set_fact:
+        sonarqube_jenkins_token: "{{ sonarqube_token_generated.json.token }}"
+      no_log: true
+
+    - name: Store the new token
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: jenkins-analysis-token
+            namespace: "{{ sonarqube_namespace }}"
+          type: Opaque
+          stringData:
+            token: "{{ sonarqube_jenkins_token }}"
+      no_log: true

@@ -29,6 +29,9 @@ controller:
   # files of this Secret are mounted at /run/secrets/additional and resolved
   # by JCasC as ${<key>}
   existingSecret: jenkins-casc-secrets
+  # JCasC reads the Secret only at startup: restart Jenkins when the token changes
+  podAnnotations:
+    castra/sonarqube-token-hash: "{{ sonarqube_jenkins_token | hash('sha256') }}"
   # the chart's local admin user is not used (securityRealm in jenkins.yaml)
   admin:
     createSecret: false
@@ -38,6 +41,8 @@ controller:
     configScripts:
       jenkins: |
 {{ lookup('ansible.builtin.template', 'jenkins.yaml.j2') | indent(8, true) }}
+      jobs: |
+{{ lookup('ansible.builtin.template', 'jobs.yaml.j2') | indent(8, true) }}
 
   ingress:
     enabled: true
@@ -52,3 +57,39 @@ controller:
 
 persistence:
   existingClaim: jenkins-home
+
+# Build agents: the Kubernetes plugin starts a pod per build and deletes it
+# afterwards.
+agent:
+  namespace: {{ jenkins_agent_namespace }}
+  podName: agent
+  customJenkinsLabels: [kubernetes]
+  image:
+    repository: {{ jenkins_agent_image_repository }}
+    tag: "{{ jenkins_agent_image_tag }}"
+  containerCap: {{ jenkins_agent_max_pods }}
+  idleMinutes: 0
+  podRetention: Never
+  # the first pod on a new node still has to pull the image
+  connectTimeout: 300
+  nodeSelector:
+    castra/build-agent: "true"
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 1400Mi
+  # unprivileged: no root, no capabilities, no Kubernetes API token
+  restrictedPssSecurityContext: true
+  yamlTemplate: |-
+    apiVersion: v1
+    kind: Pod
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # uid of the jenkins user in the agent image
+        runAsUser: {{ jenkins_uid }}
+        runAsGroup: {{ jenkins_uid }}

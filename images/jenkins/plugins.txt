@@ -13,3 +13,9 @@ configuration-as-code:2154.v69dc2305a_a_4a_
 oic-auth:4.737.vb_3d1a_0e7cf0b_
 # permissions per authentik group
 matrix-auth:3.3
+# jobs as code (jobs/ in the Ansible role jenkins), run by JCasC
+job-dsl:3775.vcb_e6f48888f3
+# test results of the pipelines
+junit:1458.1460.vd53b_087eeb_2c
+# SonarQube server + token for the pipelines (withSonarQubeEnv)
+sonar:2.19.1

@@ -1,0 +1,24 @@
+# Pipeline jobs, created by the job-dsl plugin when JCasC is applied: one per
+# entry of jenkins_jobs, the pipeline itself is files/jobs/<name>.Jenkinsfile.
+#
+# The pipeline text passes several layers on its way into Jenkins, so it is
+# escaped here: backslashes and ''' for the Groovy string of the job DSL, and
+# "${" for JCasC, which would otherwise replace it like a secret. The chart
+# also runs the config through Helm's `tpl`: double curly braces can't be used
+# in a Jenkinsfile (nor in this comment).
+jobs:
+{% for job in jenkins_jobs %}
+{%   set pipeline = lookup('ansible.builtin.file', 'jobs/' + job.name + '.Jenkinsfile') %}
+  - script: |
+      pipelineJob('{{ job.name }}') {
+          description('{{ job.description }}')
+          definition {
+              cps {
+                  sandbox(true)
+                  script('''
+{{ pipeline | replace('\\', '\\\\') | replace("'''", "\\'\\'\\'") | replace('${', '^${') | indent(6, true) }}
+      ''')
+              }
+          }
+      }
+{% endfor %}

@@ -58,8 +58,8 @@ authentik_users_csv: "{{ playbook_dir }}/files/users.csv"
 # --- Jenkins ---------------------------------------------------------------
 jenkins_host: "jenkins.{{ ims_ci_domain }}"
 jenkins_namespace: jenkins
-# controller next to the state volume (JENKINS_HOME); build agents go to the
-# agents node later
+# controller next to the state volume (JENKINS_HOME); build agents run on the
+# agent nodes, see below
 jenkins_node_name: apps
 jenkins_chart_version: "5.14.21"
 # Controller image: built from images/jenkins (Dockerfile pins the official
@@ -75,6 +75,25 @@ jenkins_oidc_client_id: jenkins
 # only members of these groups can open the Jenkins application in authentik
 jenkins_admin_group: ci-admins
 jenkins_developer_group: ci-developers
+
+# Build agents: one pod per build, deleted afterwards. They run on the nodes
+# listed here (labelled castra/build-agent=true), in their own namespace.
+jenkins_agent_nodes: [agents]
+jenkins_agent_namespace: jenkins-agents
+# Same agent version as the chart's default, but with Java 21, which the
+# Petclinix backend is built with. Pinned by digest.
+jenkins_agent_image_repository: jenkins/inbound-agent
+jenkins_agent_image_tag: "3398.v6017b_7079644-1-jdk21@sha256:7b2298c381fdecb6b197976079e5b7383b9a80a07830ac5be606e2e1fc9bb990"
+# Agent pods at the same time; further builds wait in the queue. One fits on
+# the 2 GB agents node - raise it with more or bigger nodes.
+jenkins_agent_max_pods: 1
+
+# Pipeline jobs, each defined in roles/jenkins/files/jobs/<name>.Jenkinsfile
+jenkins_jobs:
+  - name: kubernetes-cloud-test
+    description: Verifies that Jenkins can start an agent pod and that the pod reaches SonarQube.
+  - name: java-springboot-react-mtier
+    description: Petclinix Java backend - compile, test, structure (ArchUnit), code quality (SonarQube).
 
 # --- SonarQube -------------------------------------------------------------
 sonarqube_host: "sonarqube.{{ ims_ci_domain }}"
@@ -96,3 +115,5 @@ sonarqube_saml_entity_id: sonarqube
 # only members of these groups can open the SonarQube application in authentik
 sonarqube_admin_group: "{{ jenkins_admin_group }}"
 sonarqube_developer_group: "{{ jenkins_developer_group }}"
+# technical SonarQube user the Jenkins pipelines analyse with
+sonarqube_jenkins_user: jenkins

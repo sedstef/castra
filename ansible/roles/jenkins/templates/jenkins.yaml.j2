@@ -1,7 +1,8 @@
-# Jenkins Configuration as Code: authentication via authentik (OIDC) and
-# authorization by authentik group. Everything else (URL, Kubernetes cloud,
-# executors) comes from the Helm chart's default config, which leaves out
-# securityRealm/authorizationStrategy because they are defined here.
+# Jenkins Configuration as Code: authentication via authentik (OIDC),
+# authorization by authentik group and the SonarQube server. Everything else
+# (URL, Kubernetes cloud, executors) comes from the Helm chart's default config,
+# which leaves out securityRealm/authorizationStrategy because they are defined
+# here. The jobs are in jobs.yaml.j2.
 #
 # ${...} placeholders are resolved by JCasC from the files of the
 # jenkins-casc-secrets Secret (mounted at /run/secrets/additional).
@@ -45,3 +46,21 @@ jenkins:
               - "Job/Cancel"
               - "Job/Workspace"
               - "View/Read"
+
+# used by the pipelines through withSonarQubeEnv('SonarQube')
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - string:
+              scope: GLOBAL
+              id: "sonarqube-token"
+              description: "SonarQube analysis token (created by Ansible)"
+              secret: "${sonarqube-token}"
+
+unclassified:
+  sonarGlobalConfiguration:
+    installations:
+      - name: "SonarQube"
+        serverUrl: "https://{{ sonarqube_host }}"
+        credentialsId: "sonarqube-token"

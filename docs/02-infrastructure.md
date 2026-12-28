@@ -15,7 +15,7 @@
 | Name           | Type    | Resources     | Role                                   |
 |----------------|---------|---------------|----------------------------------------|
 | `controlplane` | `cpx22` | 2 vCPU, 4 GB  | Kubernetes control plane, ingress      |
-| `apps`         | `cpx22` | 2 vCPU, 4 GB  | Jenkins controller, SonarQube (planned) |
+| `apps`         | `cpx22` | 2 vCPU, 4 GB  | Jenkins controller, SonarQube           |
 | `agents`       | `cpx12` | 1 vCPU, 2 GB  | dynamic build-agent pods               |
 
 - Ubuntu 26.04 on all nodes

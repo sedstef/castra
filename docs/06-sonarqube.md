@@ -78,7 +78,16 @@
   -> Ansible creates `ci-admins` and `ci-developers` (`api/v2/authorizations/groups`)
 - `ci-admins`: all global permissions (`admin`, `gateadmin`, `profileadmin`, `provisioning`, `scan`)
 - `ci-developers`: no global permission; browse/see source via the default permission template (`sonar-users`)
-- TODO: analysis token for Jenkins (milestone 4, pipelines)
+
+## Analysis token for Jenkins
+
+- `ansible/roles/sonarqube/tasks/jenkins_token.yml`, so SonarQube is deployed before Jenkins
+- technical local user `jenkins`, global permissions only `provisioning` + `scan` (not the admin account)
+  - password random and not stored, only the token is used
+- token type `USER_TOKEN`, limited by the permissions of the technical user
+  - `GLOBAL_ANALYSIS_TOKEN` not possible: SonarQube refuses to generate it for another user, even as admin
+- SonarQube shows a token only once -> kept in Secret `jenkins-analysis-token`, reused while valid
+  - Secret is gone after a rebuild -> old token revoked, new one generated
 
 ## Pitfalls
 

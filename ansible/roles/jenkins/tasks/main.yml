@@ -1,7 +1,9 @@
 ---
-# Deploys a minimal Jenkins controller (Helm) with login via authentik (OIDC,
-# configured as code in templates/jenkins.yaml.j2). The OIDC client itself
-# is registered in authentik by the authentik role (blueprint castra-jenkins).
+# Deploys the Jenkins controller (Helm) with login via authentik (OIDC,
+# configured as code in templates/jenkins.yaml.j2), build agents as pods on the
+# agent nodes and the pipeline jobs (files/jobs). The OIDC client itself is
+# registered in authentik by the authentik role (blueprint castra-jenkins), the
+# SonarQube token (sonarqube_jenkins_token) comes from role sonarqube.
 
 - name: Build and push the Jenkins image
   ansible.builtin.include_tasks: image.yml
@@ -14,6 +16,22 @@
       kind: Namespace
       metadata:
         name: "{{ jenkins_namespace }}"
+
+- name: Create the namespace for the build agents
+  kubernetes.core.k8s:
+    state: present
+    template: agents-namespace.yaml.j2
+
+- name: Label the nodes for the build agents
+  kubernetes.core.k8s:
+    state: patched
+    kind: Node
+    name: "{{ item }}"
+    definition:
+      metadata:
+        labels:
+          castra/build-agent: "true"
+  loop: "{{ jenkins_agent_nodes }}"
 
 - name: Create the secrets referenced by the JCasC config
   kubernetes.core.k8s:
@@ -28,6 +46,7 @@
       stringData:
         oidc-client-secret: "{{ jenkins_oidc_client_secret }}"
         escape-hatch-password: "{{ jenkins_escape_hatch_password }}"
+        sonarqube-token: "{{ sonarqube_jenkins_token }}"
   no_log: true
 
 - name: Create the Jenkins home volume

@@ -53,13 +53,14 @@
       ansible.builtin.include_role:
         name: authentik
 
-    - name: Deploy Jenkins
-      ansible.builtin.include_role:
-        name: jenkins
-
+    # before Jenkins, which needs an analysis token from it
     - name: Deploy SonarQube
       ansible.builtin.include_role:
         name: sonarqube
+
+    - name: Deploy Jenkins
+      ansible.builtin.include_role:
+        name: jenkins
 
     - name: Save TLS certificates to the state volume
       ansible.builtin.include_role:

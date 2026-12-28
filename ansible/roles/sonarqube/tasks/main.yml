@@ -86,3 +86,6 @@
 
 - name: Configure SonarQube
   ansible.builtin.include_tasks: configure.yml
+
+- name: Create the analysis token for Jenkins
+  ansible.builtin.include_tasks: jenkins_token.yml
