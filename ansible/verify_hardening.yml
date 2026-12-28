@@ -1,0 +1,138 @@
+---
+# Tests the hardening from an attacker's point of view: starts a pod like a
+# build agent and tries to reach databases, node services, the API server and
+# the metadata service; checks permissions and Pod Security. Changes nothing
+# on the services. Needs kubectl.
+
+- name: Verify the hardening
+  hosts: localhost
+  gather_facts: no
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig | expanduser }}"
+    KUBECONFIG: "{{ kubeconfig | expanduser }}"
+  vars:
+    probe_dir: "{{ playbook_dir }}/roles/hardening"
+    jenkins_sa: "system:serviceaccount:{{ jenkins_namespace }}:jenkins"
+    agent_sa: "system:serviceaccount:{{ jenkins_agent_namespace }}:default"
+  tasks:
+    # --- RBAC ---
+    - name: Check who may do what
+      ansible.builtin.command:
+        argv: "{{ ['kubectl', 'auth', 'can-i', '--as', item.who, '-n', item.ns] + item.what.split(' ') }}"
+      register: can_i
+      changed_when: false
+      failed_when: can_i.stdout | trim != item.expected
+      loop:
+        - {who: "{{ agent_sa }}", what: get secrets, ns: "{{ jenkins_namespace }}", expected: "no"}
+        - {who: "{{ agent_sa }}", what: create pods, ns: "{{ jenkins_agent_namespace }}", expected: "no"}
+        - {who: "{{ jenkins_sa }}", what: create pods, ns: "{{ jenkins_agent_namespace }}", expected: "yes"}
+        - {who: "{{ jenkins_sa }}", what: create pods, ns: "{{ jenkins_namespace }}", expected: "no"}
+        - {who: "{{ jenkins_sa }}", what: get secrets, ns: "{{ authentik_namespace }}", expected: "no"}
+        - {who: "{{ jenkins_sa }}", what: get secrets, ns: "{{ jenkins_namespace }}", expected: "no"}
+      loop_control:
+        label: "{{ item.who }} {{ item.what }} in {{ item.ns }}: {{ item.expected }}"
+
+    - name: Check that the API server refuses anonymous access
+      ansible.builtin.uri:
+        url: "https://{{ authentik_host }}:16443/api/v1/secrets"
+        validate_certs: false
+        status_code: [401, 403]
+
+    # --- Pod Security ---
+    - name: Check that a privileged pod is refused
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: privileged-probe, namespace: "{{ item }}"}
+          spec:
+            containers:
+              - {name: probe, image: probe, securityContext: {privileged: true}}
+      check_mode: true
+      register: privileged_pod
+      failed_when: "'violates PodSecurity' not in (privileged_pod | to_json)"
+      loop: "{{ hardening_namespaces | selectattr('level', 'equalto', 'restricted') | map(attribute='name') }}"
+
+    # --- network policies ---
+    - name: Look up the nodes
+      kubernetes.core.k8s_info:
+        kind: Node
+      register: nodes
+
+    - name: Test the connections from a build agent
+      block:
+        - name: Remove the probe pod of an aborted run
+          kubernetes.core.k8s:
+            state: absent
+            kind: Pod
+            name: hardening-probe
+            namespace: "{{ jenkins_agent_namespace }}"
+            wait: true
+
+        - name: Start the probe pod
+          kubernetes.core.k8s:
+            state: present
+            definition:
+              apiVersion: v1
+              kind: Pod
+              metadata: {name: hardening-probe, namespace: "{{ jenkins_agent_namespace }}"}
+              spec:
+                restartPolicy: Never
+                nodeSelector: {castra/build-agent: "true"}
+                securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+                containers:
+                  - name: probe
+                    image: "docker.io/{{ jenkins_agent_image_repository }}:{{ jenkins_agent_image_tag }}"
+                    command: [bash, -c, "{{ lookup('ansible.builtin.file', probe_dir + '/files/probe.sh') }}", probe]
+                    args: "{{ probe_targets }}"
+                    securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          vars:
+            node_ips: "{{ nodes.resources | map(attribute='status.addresses') | flatten | selectattr('type', 'equalto', 'InternalIP') | map(attribute='address') | list }}"
+            probe_targets: >-
+              {{ ['open:jenkins.' + jenkins_namespace + '.svc.cluster.local:8080',
+                  'open:jenkins-agent.' + jenkins_namespace + '.svc.cluster.local:50000',
+                  'open:' + sonarqube_host + ':443',
+                  'open:repo.maven.apache.org:443',
+                  'blocked:authentik-postgres.' + authentik_namespace + '.svc.cluster.local:5432',
+                  'blocked:sonarqube-postgres.' + sonarqube_namespace + '.svc.cluster.local:5432',
+                  'blocked:sonarqube-sonarqube.' + sonarqube_namespace + '.svc.cluster.local:9000',
+                  'blocked:authentik-server.' + authentik_namespace + '.svc.cluster.local:80',
+                  'blocked:kubernetes.default.svc.cluster.local:443',
+                  'blocked:registry.container-registry.svc.cluster.local:5000',
+                  'blocked:169.254.169.254:80']
+                 + (node_ips | product([22, 10250, 32000]) | map('join', ':') | map('regex_replace', '^', 'blocked:') | list)
+                 + (node_ips | map('regex_replace', '^(.*)$', 'blocked:\1:16443') | list) }}
+
+        - name: Wait for the probe to finish
+          kubernetes.core.k8s_info:
+            kind: Pod
+            name: hardening-probe
+            namespace: "{{ jenkins_agent_namespace }}"
+          register: probe
+          until: probe.resources[0].status.phase | default('') in ['Succeeded', 'Failed']
+          retries: 60
+          delay: 5
+
+        - name: Read the result
+          kubernetes.core.k8s_log:
+            name: hardening-probe
+            namespace: "{{ jenkins_agent_namespace }}"
+          register: probe_log
+
+        - name: Show the result
+          ansible.builtin.debug:
+            msg: "{{ probe_log.log_lines }}"
+
+        - name: Fail if a check failed
+          ansible.builtin.assert:
+            that: probe.resources[0].status.phase == 'Succeeded'
+            fail_msg: "see the lines marked FAIL above"
+            quiet: true
+      always:
+        - name: Remove the probe pod
+          kubernetes.core.k8s:
+            state: absent
+            kind: Pod
+            name: hardening-probe
+            namespace: "{{ jenkins_agent_namespace }}"

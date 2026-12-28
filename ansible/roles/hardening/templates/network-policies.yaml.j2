@@ -1,0 +1,127 @@
+# All network policies in one place. Every namespace starts with "nothing in,
+# nothing out" (default-deny); the policies below allow single connections.
+# Enforced by Calico. Kubelet probes are not affected.
+{% macro dns() %}
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+{% endmacro %}
+{# Public addresses only: no pods, services, private networks or the cloud
+   metadata service. The nodes have public addresses, so on them only these
+   ports are reachable - not SSH, the API server, kubelet or the registry. #}
+{% macro internet(ports) %}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+      ports:
+{%   for port in ports %}
+        - {protocol: TCP, port: {{ port }}}
+{%   endfor %}
+{% endmacro %}
+{% macro from_ingress(port) %}
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress}}
+      ports: [{protocol: TCP, port: {{ port }}}]
+{% endmacro %}
+{% for ns in hardening_namespaces %}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: {{ ns.name }}}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+{% endfor %}
+{% for ns in [authentik_namespace, jenkins_namespace, sonarqube_namespace] %}
+---
+# Let's Encrypt HTTP-01 challenge: cert-manager starts a short-lived solver pod
+# next to the ingress whenever a certificate is issued or renewed
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: acme-solver, namespace: {{ ns }}}
+spec:
+  podSelector: {matchLabels: {acme.cert-manager.io/http01-solver: "true"}}
+  policyTypes: [Ingress]
+  ingress:
+{{ from_ingress(8089) }}
+{% endfor %}
+{% for ns, app in [(authentik_namespace, 'app.kubernetes.io/name: authentik'), (sonarqube_namespace, 'app: sonarqube')] %}
+---
+# the service: from the ingress, to its own database, nowhere else
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: service, namespace: {{ ns }}}
+spec:
+  podSelector: {matchLabels: { {{ app }} }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+{{ from_ingress(9000) }}
+  egress:
+{{ dns() }}
+    - to:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: {{ ns }}-postgres}}
+      ports: [{protocol: TCP, port: 5432}]
+---
+# the database: only from the service
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: postgres, namespace: {{ ns }}}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: {{ ns }}-postgres}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: { {{ app }} }}
+      ports: [{protocol: TCP, port: 5432}]
+{% endfor %}
+---
+# Jenkins controller: from the ingress and the agents; to the API server
+# (starts the agent pods) and by HTTPS to authentik, SonarQube and the internet
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: controller, namespace: {{ jenkins_namespace }}}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/component: jenkins-controller}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+{{ from_ingress(8080) }}
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ jenkins_agent_namespace }}}}
+      ports: [{protocol: TCP, port: 8080}, {protocol: TCP, port: 50000}]
+  egress:
+{{ dns() }}
+    - to:
+        - ipBlock: {cidr: {{ groups['control_planes'][0] }}/32}
+      ports: [{protocol: TCP, port: 16443}]
+{{ internet([443]) }}
+---
+# Build agents run code from the built repositories: to the controller, and to
+# the internet for sources and dependencies. SonarQube is reached through its
+# public address, like by any other client.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: agents, namespace: {{ jenkins_agent_namespace }}}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+{{ dns() }}
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ jenkins_namespace }}}}
+          podSelector: {matchLabels: {app.kubernetes.io/component: jenkins-controller}}
+      ports: [{protocol: TCP, port: 8080}, {protocol: TCP, port: 50000}]
+{{ internet([80, 443]) }}
+---
+# backup jobs: only to Nextcloud
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: jobs, namespace: {{ backup_namespace }}}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+{{ dns() }}
+{% set url = backup_nextcloud_url | default('https://') %}
+{{ internet([url | urlsplit('port') or (80 if url.startswith('http://') else 443)]) }}

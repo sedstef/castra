@@ -78,9 +78,12 @@ agent:
     requests:
       cpu: 500m
       memory: 1Gi
+      ephemeralStorage: 2Gi
     limits:
       cpu: "1"
       memory: 1400Mi
+      # a build must not fill up the node's disk
+      ephemeralStorage: 10Gi
   # unprivileged: no root, no capabilities, no Kubernetes API token
   restrictedPssSecurityContext: true
   yamlTemplate: |-

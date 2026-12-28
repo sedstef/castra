@@ -1,0 +1,23 @@
+---
+# SSH only with keys, on all nodes
+
+- name: Disable SSH password logins
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-castra.conf
+    mode: "0644"
+    content: |
+      # managed by Ansible (role node_hardening); first match wins in sshd
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin prohibit-password
+  register: node_hardening_sshd
+
+- name: Check the SSH configuration
+  ansible.builtin.command: sshd -t
+  changed_when: false
+
+- name: Reload sshd
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+  when: node_hardening_sshd is changed

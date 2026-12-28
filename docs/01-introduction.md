@@ -25,5 +25,6 @@ This project uses only the existing 4 layers; layer 5, including LLM-based CodeQ
 - 05 Jenkins: deployment, configuration as code, login via authentik
 - 06 SonarQube: deployment, login via authentik, analysis token
 - 07 Backup and restore: encrypted backups on Nextcloud
+- 08 Security: hardening, STRIDE threat model
 - TODO: pipelines, evaluation
 -->

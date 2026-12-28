@@ -82,7 +82,7 @@
 - outbound: not restricted (no outbound rules)
 - node IPs change per rebuild (only the control plane has the reserved IP) -> rules rewritten on every run
 - the firewall itself survives `delete_site.yml` (no cost); detached from deleted servers automatically
-- TODO: restrict 16443 (and 22?) to known source IPs
+- 16443 and 22 can be restricted to known source IPs: `admin_source_cidrs` in `vars.yml` (default: open)
 - TODO: private network instead of public node IPs
 
 ## Teardown

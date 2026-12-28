@@ -1,0 +1,39 @@
+---
+# Namespaces with their Pod Security level and network policies. Runs before
+# any service is deployed, so nothing ever runs without them. RBAC itself is
+# switched on by role controlplane.
+
+- name: Create the namespaces with their Pod Security level
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ item.name }}"
+        labels:
+          pod-security.kubernetes.io/enforce: "{{ item.level }}"
+  loop: "{{ hardening_namespaces }}"
+  loop_control:
+    label: "{{ item.name }}: {{ item.level }}"
+
+# Created by Kubernetes shortly after the namespace. Pods that need the API
+# (only Jenkins, to start agents) have their own service account.
+- name: Give pods no Kubernetes API token by default
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: default
+        namespace: "{{ item.name }}"
+      automountServiceAccountToken: false
+  loop: "{{ hardening_namespaces }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the network policies
+  kubernetes.core.k8s:
+    state: present
+    template: network-policies.yaml.j2

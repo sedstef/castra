@@ -17,11 +17,6 @@
       metadata:
         name: "{{ jenkins_namespace }}"
 
-- name: Create the namespace for the build agents
-  kubernetes.core.k8s:
-    state: present
-    template: agents-namespace.yaml.j2
-
 - name: Label the nodes for the build agents
   kubernetes.core.k8s:
     state: patched

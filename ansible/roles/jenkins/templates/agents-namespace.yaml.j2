@@ -1,9 +1,0 @@
-# Build agents run in their own namespace, away from the controller and its
-# secrets. "restricted" makes Kubernetes refuse privileged, root or host-access
-# pods there, whatever a pipeline asks for.
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: {{ jenkins_agent_namespace }}
-  labels:
-    pod-security.kubernetes.io/enforce: restricted

@@ -141,3 +141,18 @@ backup_services:
   - {namespace: authentik, kind: Deployment, name: authentik-worker}
   - {namespace: sonarqube, kind: StatefulSet, name: sonarqube-postgres}
   - {namespace: authentik, kind: StatefulSet, name: authentik-postgres}
+
+# --- Hardening ---------------------------------------------------------------
+# Pod Security level per namespace (role hardening). restricted: no root, no
+# capabilities, no host access. The backup jobs read the files of all services
+# from the node, which needs root and a hostPath volume.
+hardening_namespaces:
+  - {name: "{{ authentik_namespace }}", level: restricted}
+  - {name: "{{ jenkins_namespace }}", level: restricted}
+  - {name: "{{ jenkins_agent_namespace }}", level: restricted}
+  - {name: "{{ sonarqube_namespace }}", level: restricted}
+  - {name: "{{ backup_namespace }}", level: privileged}
+# Who may connect to SSH and the Kubernetes API of the nodes. Both only accept
+# keys / client certificates; restrict to your own address (["203.0.113.7/32"])
+# if it is fixed.
+admin_source_cidrs: ["0.0.0.0/0", "::/0"]

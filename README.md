@@ -63,7 +63,7 @@ This will:
    Create (or re-attach, on a rebuild) the `ims-ci-state` Volume on `apps`.
 3. Wait for SSH on all three servers and add their host keys to `~/.ssh/known_hosts`.
 4. Install MicroK8s (snap, pinned to the `1.35/stable` track) on all three servers.
-5. Enable the `dns`, `ingress`, `cert-manager` and `registry` addons on the control plane.
+5. Enforce RBAC and enable the `dns`, `ingress`, `cert-manager` and `registry` addons on the control plane.
 6. Create a join token on the control plane and join `apps` and `agents` to the cluster as worker nodes.
 7. Fetch the kubeconfig to `~/.kube/ims-ci@hetzner.yaml`.
 8. Mount the `ims-ci-state` Volume at `/mnt/ims-ci-state` on `apps`.
@@ -298,6 +298,22 @@ If the backup fails, nothing is deleted; `-e backup_enabled=false` tears down wi
 The primary IP, the SSH key and the `ims-ci-state` Volume are kept,
 so re-running `ansible/site.yml` recreates the cluster under the same IP address.
 
+## Security
+
+- **Permissions:** RBAC is enforced (MicroK8s allows everything by default). Pods get no Kubernetes API token, except Jenkins, which may only manage pods in `jenkins-agents`.
+- **Pods:** the service namespaces only accept unprivileged pods (Pod Security Standard `restricted`).
+- **Network:** nothing is allowed by default; the permitted connections are in `ansible/roles/hardening/templates/network-policies.yaml.j2`.
+  A new service, or a new connection between services, needs an entry there.
+- **Nodes:** SSH accepts keys only. With a fixed address, limit SSH and the Kubernetes API to it with `admin_source_cidrs` in `vars.yml`.
+
+Test it, from the point of view of a malicious build (needs `kubectl`):
+
+```
+ansible-playbook ansible/verify_hardening.yml
+```
+
+The threat model (STRIDE) is in `docs/08-security.md`.
+
 ## Backup and restore
 
 The `ims-ci-state` Volume is backed up to the folder `castra-backup` in a Nextcloud account.
@@ -324,7 +340,7 @@ Needed once:
 
 1. In Nextcloud, open Settings > Security > Devices & sessions and create an **app password**.
    It gives access to all files of the account, so best use an own Nextcloud user for the backups.
-   Needed space: the Volume currently holds about 400 MB of data to back up, later backups only add what changed.
+   Needed space: the Volume currently needs about 400 MB (compressed), later backups only add what changed.
 2. Add the access to the vault:
 
    ```

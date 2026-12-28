@@ -17,7 +17,22 @@ blueprints:
 postgresql:
   enabled: false
 
+serviceAccount:
+  create: false
+
 server:
+  # uid of the authentik user in the image; no Kubernetes API access: only
+  # needed for outposts managed by authentik, which are not used
+  securityContext: &pod_security
+    runAsUser: 1000
+    runAsGroup: 1000
+    runAsNonRoot: true
+    seccompProfile: {type: RuntimeDefault}
+  containerSecurityContext: &container_security
+    allowPrivilegeEscalation: false
+    capabilities: {drop: [ALL]}
+  serviceAccountName: default
+  automountServiceAccountToken: false
   resources:
     requests:
       cpu: 100m
@@ -37,6 +52,10 @@ server:
           - {{ authentik_host }}
 
 worker:
+  securityContext: *pod_security
+  containerSecurityContext: *container_security
+  serviceAccountName: default
+  automountServiceAccountToken: false
   resources:
     requests:
       cpu: 100m

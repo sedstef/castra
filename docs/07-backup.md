@@ -54,7 +54,9 @@
 - jobs tested locally with podman against a Nextcloud 35 container: backup, second backup, verify, restore
   - restored files identical in content, owner, mode
   - refused: restore over data, backup of a running database, backup of an empty Volume, wrong password (is not mistaken for "no backup yet")
-- TODO: first backup + verification on the cluster, restore drill onto a new Volume
+- first backup on the cluster (2026-12-28): 682 MiB, 380 MiB stored after compression, 1:26 min
+  - verified with `verify_backup.yml`: 5814 files, both databases readable (authentik 4 users, SonarQube 3)
+- TODO: restore drill onto a new Volume
 
 ## Open Points
 

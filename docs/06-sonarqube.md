@@ -102,4 +102,4 @@
 
 - TODO: upgrades: a new Community Build may need a DB migration (`/setup`), not automated yet
 - TODO: verify login as a `ci-developers` user and a user without group
-- TODO: network policy: Postgres only from the SonarQube pod
+- network policies: see Security and Threat Model

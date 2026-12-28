@@ -58,6 +58,7 @@
 - `dns` - CoreDNS
 - `ingress` - NGINX ingress, entry via primary IP
 - `cert-manager` - Let's Encrypt, HTTP-01, needs DNS record
+- `rbac` - permissions are not enforced without it, see Security and Threat Model
 - `registry` - private registry, NodePort 32000, own images (Jenkins controller)
   - no authentication -> reachable only between the nodes (firewall), pushes via SSH tunnel
   - storage on the control plane's disk (hostpath) -> empty after every rebuild
@@ -118,6 +119,6 @@
 
 - Hetzner firewall, see Infrastructure
 - API server (16443) still public, authenticated with client certificates
-  - TODO: restrict to known source IPs or SSH tunnel
+  - can be restricted to known source IPs (`admin_source_cidrs`)
 - registry: closed from outside by the firewall, see Addons
 - TODO: private network between the nodes instead of public IPs + firewall rules

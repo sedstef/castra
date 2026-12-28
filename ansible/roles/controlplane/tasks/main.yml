@@ -1,4 +1,22 @@
 ---
+# MicroK8s allows every authenticated client everything by default
+# (--authorization-mode=AlwaysAllow): Roles exist, but are not enforced.
+# Checked first, since `microk8s enable rbac` always restarts the API server.
+- name: Check whether RBAC is enforced
+  ansible.builtin.command: grep -q -- '--authorization-mode=RBAC,Node' /var/snap/microk8s/current/args/kube-apiserver
+  register: rbac_enforced
+  changed_when: false
+  failed_when: rbac_enforced.rc not in [0, 1]
+
+- name: Enforce RBAC
+  ansible.builtin.command: microk8s enable rbac
+  when: rbac_enforced.rc == 1
+
+- name: Wait for the API server after the restart
+  ansible.builtin.command: microk8s status --wait-ready
+  changed_when: false
+  when: rbac_enforced.rc == 1
+
 - name: Enable required microk8s addons
   ansible.builtin.command: "microk8s enable {{ item }}"
   loop:

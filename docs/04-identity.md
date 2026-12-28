@@ -81,5 +81,5 @@
 ## Security
 
 - TODO: MFA for `authentik Admins`?
-- TODO: network policy: Postgres only reachable from authentik pods
+- network policies: see Security and Threat Model
 - TODO: admin UI publicly reachable -> restrict?

@@ -2,6 +2,9 @@
 - name: Provision Hetzner Cloud hosts
   hosts: localhost
   gather_facts: no
+  # group_vars are only found next to the main playbook, not from this folder
+  vars_files:
+    - ../group_vars/all/vars.yml
 
   environment:
     HCLOUD_TOKEN: "{{ hcloud_token | default('') }}"
@@ -117,7 +120,7 @@
             direction: in
             protocol: tcp
             port: "22"
-            source_ips: "{{ anywhere }}"
+            source_ips: "{{ admin_source_cidrs }}"
           - description: HTTP (ingress, ACME HTTP-01)
             direction: in
             protocol: tcp
@@ -132,7 +135,7 @@
             direction: in
             protocol: tcp
             port: "16443"
-            source_ips: "{{ anywhere }}"
+            source_ips: "{{ admin_source_cidrs }}"
           - description: ICMP
             direction: in
             protocol: icmp

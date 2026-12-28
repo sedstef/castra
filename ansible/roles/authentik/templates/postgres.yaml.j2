@@ -74,8 +74,13 @@ spec:
         runAsUser: {{ postgres_uid }}
         runAsGroup: {{ postgres_uid }}
         runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      automountServiceAccountToken: false
       containers:
         - name: postgres
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
           image: {{ postgres_image }}
           env:
             - name: POSTGRES_DB

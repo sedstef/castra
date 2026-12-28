@@ -8,12 +8,14 @@
 - name: Configure the control plane
   hosts: control_planes
   roles:
+    - node_hardening
     - microk8s
     - controlplane
 
 - name: Join the worker nodes
   hosts: worker_nodes
   roles:
+    - node_hardening
     - microk8s
     - worker
 
@@ -34,6 +36,11 @@
   environment:
     K8S_AUTH_KUBECONFIG: "{{ kubeconfig | expanduser }}"
   tasks:
+    # first: nothing may run without its restrictions
+    - name: Create the namespaces with Pod Security and network policies
+      ansible.builtin.include_role:
+        name: hardening
+
     # only if the state volume is empty (lost and created again); before
     # everything that reads from it
     - name: Restore the state volume from the latest backup
