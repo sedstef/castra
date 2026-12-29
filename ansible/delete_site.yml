@@ -74,8 +74,12 @@
         hcloud_token: "{{ (lookup('file', playbook_dir + '/../.env') | regex_search('HCLOUD_TOKEN=(.*)', '\\1'))[0] | trim }}"
       no_log: true
 
+    # All but the VM of benchmark.yml, which may be running this playbook.
+    # "!key": servers without this label; "castra-role!=benchmark" would not
+    # find servers without labels, i.e. the cluster.
     - name: Fetch all servers from Hetzner Cloud
       hetzner.hcloud.hcloud_server_info:
+        label_selector: "!castra-role"
       register: server_info
 
     - name: Delete all servers

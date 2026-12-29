@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Measures how long setup (site.yml) and teardown (delete_site.yml) take.
 
-    python3 eval/benchmark.py            # 1 warm-up + 5 measured runs
-    python3 eval/benchmark.py --runs 3
+    python3 eval/benchmark.py            # 1 warm-up + 3 measured runs
+    python3 eval/benchmark.py --runs 1
+
+ansible/benchmark.yml runs it on a Hetzner VM instead, so the times don't
+depend on the connection of this computer (Ansible, Jenkins image upload).
 
 The warm-up run is recorded, but not part of the statistics: it builds the
 Jenkins image if it is not cached yet, and uploads the first (full) backup.
@@ -104,7 +107,8 @@ def play(playbook, log, *extra_vars):
 
 
 def servers():
-    return hetzner.get("servers")["servers"]
+    """The cluster's servers, without the VM of ansible/benchmark.yml."""
+    return [s for s in hetzner.get("servers")["servers"] if s["labels"].get("castra-role") != "benchmark"]
 
 
 def new_certificates():
@@ -182,6 +186,7 @@ def summary(runs, metadata):
         "",
         f"- commit `{metadata['commit']}`{' + uncommitted changes' if metadata['dirty'] else ''}",
         f"- servers: {', '.join(metadata['servers'])} in {metadata['location']}",
+        f"- Ansible ran on: {metadata['controller']}",
         f"- measured runs: {len(good)} of {len(measured)} successful, failed ones are not part of the times",
     ]
     for r in runs:
@@ -212,8 +217,11 @@ def git(*arguments):
 
 def main():
     parser = argparse.ArgumentParser(description="Measures setup and teardown, after one warm-up run.")
-    parser.add_argument("--runs", type=int, default=5, help="measured runs after the warm-up (default: 5)")
-    runs_wanted = parser.parse_args().runs
+    parser.add_argument("--runs", type=int, default=3, help="measured runs after the warm-up (default: 3)")
+    parser.add_argument("--controller", default="local computer",
+                        help="where Ansible runs, for the summary (default: %(default)s)")
+    arguments = parser.parse_args()
+    runs_wanted = arguments.runs
     if runs_wanted < 1:
         parser.error("--runs must be at least 1")
 
@@ -233,6 +241,7 @@ def main():
         "started": started.isoformat(timespec="seconds"),
         "commit": git("rev-parse", "--short", "HEAD"),
         "dirty": bool(git("status", "--porcelain", "--", ".", ":!eval/results")),
+        "controller": arguments.controller,
         **hetzner.infrastructure(),
     }
 

@@ -156,3 +156,14 @@ hardening_namespaces:
 # keys / client certificates; restrict to your own address (["203.0.113.7/32"])
 # if it is fixed.
 admin_source_cidrs: ["0.0.0.0/0", "::/0"]
+
+# --- Benchmark ---------------------------------------------------------------
+# VM that runs eval/benchmark.py (benchmark.yml), deleted afterwards. Same
+# location as the cluster.
+benchmark_vm_name: benchmark
+benchmark_vm_type: cpx22
+benchmark_vm_location: fsn1
+# measured runs, after the warm-up
+benchmark_runs: 3
+benchmark_helm_version: v4.3.3
+benchmark_kubectl_version: v1.35.12

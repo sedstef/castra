@@ -312,18 +312,37 @@ They need only Python and `kubectl`, besides the prerequisites above.
 ### Setup and teardown times
 
 ```
-python3 eval/benchmark.py            # 1 warm-up run + 5 measured runs
-python3 eval/benchmark.py --runs 3   # fewer measured runs
+python3 eval/benchmark.py            # 1 warm-up run + 3 measured runs
+python3 eval/benchmark.py --runs 1   # fewer measured runs
 ```
 
 - **It creates and deletes the real servers.** Each run is billed as at least one hour of all three.
 - It only starts if no servers exist, so tear the cluster down first. The `ims-ci-state` Volume must exist.
 - The warm-up run builds the Jenkins image, if needed, and uploads the first backup. It is not part of the statistics.
 - The backups go to the Nextcloud folder `castra-backup-eval`, so the real ones are not replaced. It can be deleted afterwards.
-- Keep the computer awake and online. If the script is aborted, check for remaining servers and delete them with `ansible/delete_site.yml`.
+- Keep the computer awake and online, or run it on a VM (below). If the script is aborted, check for remaining servers and delete them with `ansible/delete_site.yml`.
 
 The results are in `eval/results/<start time>/`: `summary.md` (the times), `runs.jsonl` (all measured values) and the Ansible logs (git-ignored).
 Commit changes before a benchmark, since the results record the commit they belong to.
+
+#### On a Hetzner VM
+
+Ansible runs on the local computer and uploads the Jenkins image (about 460 MB) on every rebuild, so a slow connection distorts the times.
+`ansible/benchmark.yml` runs the same benchmark on a VM next to the cluster instead:
+
+```
+ansible-playbook ansible/benchmark.yml
+ansible-playbook ansible/benchmark.yml -e benchmark_runs=1
+```
+
+- It creates the VM `benchmark`, starts the benchmark there, waits, copies the results to `eval/results/` and deletes the VM.
+- Only files tracked by git are copied (uncommitted changes included), so `git add` new files first.
+- The benchmark doesn't need the local computer. Lost connections are retried; if the playbook was stopped, run it again to continue with the running benchmark.
+- The VM has the label `castra-role=benchmark`, so `delete_site.yml` keeps it.
+- While it exists, the VM holds a copy of `.env`, `.vault-pass` and the SSH key. If the playbook is not run to the end, delete it in the Hetzner console.
+- Don't run `site.yml` or `delete_site.yml` locally in the meantime, they would change the cluster being measured.
+- If `admin_source_cidrs` is restricted, it must include the VM's address.
+- The output is in `eval/results/benchmark-vm.log` (git-ignored). The times are those of a computer in the same data centre, a normal connection takes longer.
 
 ### Cost
 

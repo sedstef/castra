@@ -155,11 +155,15 @@
         anywhere: ["0.0.0.0/0", "::/0"]
         node_cidrs: "{{ node_ips | map('regex_replace', '$', '/32') | list }}"
 
+    # Not with the module firewall_resource: Hetzner lists deleted servers in
+    # the firewall for some minutes, and looking them up makes it fail with
+    # "server not found" when the cluster is rebuilt right after a teardown.
     - name: Apply the firewall to all nodes
-      hetzner.hcloud.firewall_resource:
-        firewall: ims-ci-firewall
-        servers: [controlplane, apps, agents]
-        state: present
+      hetzner.hcloud.server:
+        name: "{{ item }}"
+        firewalls: [ims-ci-firewall]
+        state: started
+      loop: [controlplane, apps, agents]
 
     - name: Wait for sshd on all nodes
       ansible.builtin.wait_for:

@@ -1,0 +1,303 @@
+---
+# Runs eval/benchmark.py on its own Hetzner VM, so the measured times don't
+# depend on the internet connection of this computer:
+#
+#   ansible-playbook ansible/benchmark.yml
+#   ansible-playbook ansible/benchmark.yml -e benchmark_runs=1
+#
+# Creates the VM, starts the benchmark there as a systemd unit, waits, copies
+# the results to eval/results/ and deletes the VM. The benchmark doesn't need
+# this computer: lost connections are retried, and if the playbook itself was
+# stopped, running it again continues with the running benchmark.
+#
+# The VM is in the same Hetzner project as the cluster. Its label
+# castra-role=benchmark keeps delete_site.yml from deleting it and
+# benchmark.py from counting it as part of the cluster.
+
+- name: Create the benchmark VM or find the running one
+  hosts: localhost
+  gather_facts: no
+  environment:
+    HCLOUD_TOKEN: "{{ hcloud_token | default('') }}"
+  tasks:
+    - name: Load Hetzner API token from .env
+      ansible.builtin.set_fact:
+        hcloud_token: "{{ (lookup('file', playbook_dir + '/../.env') | regex_search('HCLOUD_TOKEN=(.*)', '\\1'))[0] | trim }}"
+      no_log: true
+
+    - name: Look up the existing servers
+      hetzner.hcloud.server_info:
+      register: benchmark_servers
+
+    # checked by benchmark.py as well, but only after the VM is set up
+    - name: Stop if there is a cluster, the benchmark would delete it
+      ansible.builtin.assert:
+        that: benchmark_servers.hcloud_server_info | length == 0
+        fail_msg: >-
+          Servers exist: {{ benchmark_servers.hcloud_server_info | map(attribute='name') | join(', ') }}.
+          Run ansible/delete_site.yml first.
+      when: benchmark_servers.hcloud_server_info | selectattr('name', 'equalto', benchmark_vm_name) | length == 0
+
+    - name: Register local SSH key on Hetzner Cloud
+      hetzner.hcloud.ssh_key:
+        name: ims-ci@hetzner
+        public_key: "{{ lookup('file', '~/.ssh/ims-ci@hetzner.pub') }}"
+
+    - name: Create the benchmark VM
+      hetzner.hcloud.server:
+        name: "{{ benchmark_vm_name }}"
+        server_type: "{{ benchmark_vm_type }}"
+        location: "{{ benchmark_vm_location }}"
+        image: ubuntu-26.04
+        enable_ipv4: true
+        ssh_keys: [ims-ci@hetzner]
+        labels:
+          castra-role: benchmark
+        state: started
+      register: benchmark_vm
+
+    - name: Set the SSH options for the benchmark VM
+      ansible.builtin.set_fact:
+        benchmark_vm_ip: "{{ benchmark_vm.hcloud_server.ipv4_address }}"
+        benchmark_ssh: [ssh, -i, ~/.ssh/ims-ci@hetzner, -o, BatchMode=yes, -o, ConnectTimeout=15,
+                        -o, ServerAliveInterval=15, -o, ServerAliveCountMax=3]
+
+    - name: Scan the host key of the benchmark VM
+      ansible.builtin.command:
+        argv: [ssh-keyscan, -T, "10", "{{ benchmark_vm_ip }}"]
+      register: benchmark_host_key
+      until: benchmark_host_key.rc == 0 and benchmark_host_key.stdout | length > 0
+      retries: 30
+      delay: 5
+      changed_when: false
+
+    - name: Add the host key to known_hosts
+      ansible.builtin.known_hosts:
+        path: ~/.ssh/known_hosts
+        name: "{{ benchmark_vm_ip }}"
+        key: "{{ benchmark_host_key.stdout }}"
+        state: present
+
+    # An unknown unit is no error (LoadState=not-found), an unreachable VM is:
+    # it must not be mistaken for "not started yet".
+    - name: Check whether the benchmark was already started
+      ansible.builtin.command:
+        argv: "{{ benchmark_ssh + ['root@' + benchmark_vm_ip, 'systemctl show castra-benchmark -p LoadState'] }}"
+      register: benchmark_unit
+      until: benchmark_unit.rc == 0
+      retries: 20
+      delay: 10
+      changed_when: false
+
+    - name: Add the VM to the inventory, unless the benchmark was already started
+      ansible.builtin.add_host:
+        name: "{{ benchmark_vm_ip }}"
+        groups: benchmark_vm
+        ansible_user: root
+        ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
+      when: "'LoadState=loaded' not in benchmark_unit.stdout"
+
+# skipped (no hosts) when continuing with a running benchmark
+- name: Set up the VM and start the benchmark
+  hosts: benchmark_vm
+  gather_facts: no
+  roles:
+    - node_hardening
+  tasks:
+    - name: Wait until the first boot is finished
+      ansible.builtin.command: cloud-init status --wait
+      register: benchmark_cloud_init
+      changed_when: false
+      # 2: finished, with warnings
+      failed_when: benchmark_cloud_init.rc not in [0, 2]
+
+    - name: Install the packages Ansible and the playbooks need
+      ansible.builtin.apt:
+        name:
+          - ansible-core
+          - git
+          - podman
+          - python3-dateutil
+          - python3-kubernetes
+          - python3-requests
+          - rsync
+        install_recommends: false
+        update_cache: true
+        lock_timeout: 300
+      register: benchmark_packages
+      until: benchmark_packages is succeeded
+      retries: 20
+      delay: 30
+
+    - name: Download Helm
+      ansible.builtin.get_url:
+        url: "https://get.helm.sh/helm-{{ benchmark_helm_version }}-linux-amd64.tar.gz"
+        checksum: "sha256:https://get.helm.sh/helm-{{ benchmark_helm_version }}-linux-amd64.tar.gz.sha256sum"
+        dest: /root/helm.tar.gz
+        mode: "0644"
+      register: benchmark_helm
+      until: benchmark_helm is succeeded
+      retries: 20
+      delay: 30
+
+    - name: Install Helm
+      ansible.builtin.unarchive:
+        src: /root/helm.tar.gz
+        remote_src: true
+        dest: /usr/local/bin
+        include: [linux-amd64/helm]
+        extra_opts: [--strip-components=1]
+
+    - name: Install kubectl
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ benchmark_kubectl_version }}/bin/linux/amd64/kubectl"
+        checksum: "sha256:https://dl.k8s.io/release/{{ benchmark_kubectl_version }}/bin/linux/amd64/kubectl.sha256"
+        dest: /usr/local/bin/kubectl
+        mode: "0755"
+      register: benchmark_kubectl
+      until: benchmark_kubectl is succeeded
+      retries: 20
+      delay: 30
+
+    # only these: other files in the project folder may be private
+    - name: List the files tracked by git
+      ansible.builtin.command:
+        argv: [git, -C, "{{ playbook_dir }}/..", ls-files]
+      delegate_to: localhost
+      register: benchmark_files
+      changed_when: false
+
+    - name: Copy the project, with the git history, .env and the vault password
+      ansible.builtin.command:
+        argv:
+          - rsync
+          - -a
+          # -a doesn't include it together with --files-from
+          - --recursive
+          # git refuses to work in a repository of another user
+          - --no-owner
+          - --no-group
+          - --exclude=/eval/results
+          - --files-from=-
+          - -e
+          - "{{ hostvars['localhost'].benchmark_ssh | join(' ') }}"
+          - "{{ playbook_dir }}/../"
+          - "root@{{ inventory_hostname }}:/root/castra/"
+        stdin: "{{ (benchmark_files.stdout_lines + ['.git', '.env', '.vault-pass']) | join('\n') }}"
+      delegate_to: localhost
+      changed_when: true
+
+    - name: Copy the SSH key for the cluster nodes
+      ansible.builtin.copy:
+        src: "~/.ssh/{{ item }}"
+        dest: "/root/.ssh/{{ item }}"
+        mode: "0600"
+      loop: [ims-ci@hetzner, ims-ci@hetzner.pub]
+
+    - name: Install the Ansible collections
+      ansible.builtin.command: ansible-galaxy collection install -r /root/castra/ansible/requirements.yml
+      environment: {LANG: C.UTF-8}
+      register: benchmark_collections
+      until: benchmark_collections is succeeded
+      retries: 20
+      delay: 30
+      changed_when: true
+
+    - name: Create the results directory
+      ansible.builtin.file:
+        path: /root/castra/eval/results
+        state: directory
+        mode: "0755"
+
+    # --remain-after-exit: the unit, and with it the exit code, can still be
+    # queried after the benchmark has finished
+    - name: Start the benchmark
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --unit=castra-benchmark
+          - --remain-after-exit
+          - --working-directory=/root/castra
+          - --setenv=HOME=/root
+          - --setenv=LANG=C.UTF-8
+          - --setenv=PYTHONUNBUFFERED=1
+          - --property=StandardOutput=append:/root/castra/eval/results/benchmark-vm.log
+          - --property=StandardError=inherit
+          - python3
+          - eval/benchmark.py
+          - "--runs={{ benchmark_runs }}"
+          - "--controller=Hetzner VM ({{ benchmark_vm_type }}, {{ benchmark_vm_location }})"
+      changed_when: true
+
+- name: Wait for the benchmark, copy the results and delete the VM
+  hosts: localhost
+  gather_facts: no
+  environment:
+    HCLOUD_TOKEN: "{{ hcloud_token | default('') }}"
+  tasks:
+    - name: Show how to follow the benchmark
+      ansible.builtin.debug:
+        msg:
+          - "The benchmark runs on the VM. This playbook can be stopped; run it again to continue."
+          - "Follow it: ssh -i ~/.ssh/ims-ci@hetzner root@{{ benchmark_vm_ip }} tail -f castra/eval/results/benchmark-vm.log"
+
+    # Runs ssh locally instead of a task on the VM: a lost connection is then
+    # just a failed attempt, not an unreachable host that ends the playbook.
+    - name: Wait until the benchmark is finished (every FAILED - RETRYING is one check)
+      ansible.builtin.command:
+        argv: "{{ benchmark_ssh + ['root@' + benchmark_vm_ip,
+          'systemctl show castra-benchmark -p LoadState -p SubState -p ExecMainStatus'] }}"
+      register: benchmark_state
+      until: benchmark_state.rc == 0 and 'SubState=running' not in benchmark_state.stdout
+      # up to two hours per run
+      retries: "{{ (benchmark_runs | int + 1) * 120 }}"
+      delay: 60
+      changed_when: false
+
+    - name: Copy the results
+      ansible.builtin.command:
+        argv:
+          - rsync
+          - -a
+          - -e
+          - "{{ benchmark_ssh | join(' ') }}"
+          - "root@{{ benchmark_vm_ip }}:/root/castra/eval/results/"
+          - "{{ playbook_dir }}/../eval/results/"
+      register: benchmark_copy
+      until: benchmark_copy.rc == 0
+      retries: 120
+      delay: 30
+      changed_when: true
+
+    # only reached with the results on this computer
+    - name: Delete the benchmark VM
+      hetzner.hcloud.server:
+        name: "{{ benchmark_vm_name }}"
+        state: absent
+      register: benchmark_delete
+      until: benchmark_delete is succeeded
+      retries: 120
+      delay: 30
+
+    - name: Look up servers the benchmark left behind
+      hetzner.hcloud.server_info:
+      register: benchmark_left
+      until: benchmark_left is succeeded
+      retries: 20
+      delay: 30
+
+    - name: Show the end of the benchmark output
+      ansible.builtin.debug:
+        msg: "{{ lookup('ansible.builtin.file', playbook_dir + '/../eval/results/benchmark-vm.log').splitlines()[-40:] }}"
+
+    - name: Check that the benchmark succeeded and no servers are left
+      ansible.builtin.assert:
+        that:
+          - "'SubState=exited' in benchmark_state.stdout"
+          - "'ExecMainStatus=0' in benchmark_state.stdout_lines"
+          - benchmark_left.hcloud_server_info | length == 0
+        fail_msg: >-
+          The benchmark failed or left servers behind, see eval/results/benchmark-vm.log.
+          Servers still running and billed: {{ benchmark_left.hcloud_server_info | map(attribute='name') | join(', ') or 'none' }}.
+          Delete them with: ansible-playbook ansible/delete_site.yml -e backup_enabled=false (the state volume is kept)
+        success_msg: The results are in eval/results/, the benchmark VM is deleted.
