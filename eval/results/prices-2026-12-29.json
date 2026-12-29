@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-29",
+  "currency": "EUR",
+  "vat_rate": "20.000000",
+  "servers": [
+    "cpx22",
+    "cpx22",
+    "cpx12"
+  ],
+  "location": "fsn1",
+  "volume_gb": 10,
+  "server_prices": {
+    "cpx22": {
+      "price_hourly": {
+        "net": "0.0312000000",
+        "gross": "0.0374400000000000"
+      },
+      "price_monthly": {
+        "net": "19.4900000000",
+        "gross": "23.3880000000000000"
+      }
+    },
+    "cpx12": {
+      "price_hourly": {
+        "net": "0.0184000000",
+        "gross": "0.0220800000000000"
+      },
+      "price_monthly": {
+        "net": "11.4900000000",
+        "gross": "13.7880000000000000"
+      }
+    }
+  },
+  "ipv4_price": {
+    "price_hourly": {
+      "net": "0.0008000000",
+      "gross": "0.0009600000000000"
+    },
+    "price_monthly": {
+      "net": "0.5000000000",
+      "gross": "0.6000000000000000"
+    }
+  },
+  "volume_price_per_gb_month": {
+    "net": "0.0572000000",
+    "gross": "0.0686400000000000"
+  }
+}

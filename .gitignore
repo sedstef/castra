@@ -8,3 +8,7 @@
 
 # Misc
 *.swp
+
+# Benchmark logs (the results themselves are versioned)
+eval/results/**/*.log
+__pycache__/

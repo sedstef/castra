@@ -6,6 +6,7 @@ This is the infrastructure bootstrap for the project work.
 
 - `ansible/` — provisions three Hetzner Cloud servers and joins them into a MicroK8s cluster
 - `docs/` — detailed reference documentation
+- `eval/` — measures setup/teardown times and calculates the cost
 
 **Principle: disposable.**
 The cluster is meant to be torn down between work sessions to save cost,
@@ -297,6 +298,45 @@ then deletes all servers, and with them the MicroK8s cluster.
 If the backup fails, nothing is deleted; `-e backup_enabled=false` tears down without a backup.
 The primary IP, the SSH key and the `ims-ci-state` Volume are kept,
 so re-running `ansible/site.yml` recreates the cluster under the same IP address.
+
+## Evaluation
+
+The scripts in `eval/` measure how long setup and teardown take, and compare the cost of on-demand sessions with running the cluster all the time.
+They need only Python and `kubectl`, besides the prerequisites above.
+
+| Script              | What it does                                                                                     |
+|---------------------|--------------------------------------------------------------------------------------------------|
+| `eval/benchmark.py` | runs setup and teardown repeatedly and reports the median, minimum and maximum time, also per phase |
+| `eval/cost.py`      | calculates the cost per hour, CI day and month from the current Hetzner prices                   |
+
+### Setup and teardown times
+
+```
+python3 eval/benchmark.py            # 1 warm-up run + 5 measured runs
+python3 eval/benchmark.py --runs 3   # fewer measured runs
+```
+
+- **It creates and deletes the real servers.** Each run is billed as at least one hour of all three.
+- It only starts if no servers exist, so tear the cluster down first. The `ims-ci-state` Volume must exist.
+- The warm-up run builds the Jenkins image, if needed, and uploads the first backup. It is not part of the statistics.
+- The backups go to the Nextcloud folder `castra-backup-eval`, so the real ones are not replaced. It can be deleted afterwards.
+- Keep the computer awake and online. If the script is aborted, check for remaining servers and delete them with `ansible/delete_site.yml`.
+
+The results are in `eval/results/<start time>/`: `summary.md` (the times), `runs.jsonl` (all measured values) and the Ansible logs (git-ignored).
+Commit changes before a benchmark, since the results record the commit they belong to.
+
+### Cost
+
+```
+python3 eval/cost.py                 # default scenarios, prices incl. VAT
+python3 eval/cost.py --day 6x12      # own scenario: 6 hours on 12 days a month
+python3 eval/cost.py --net           # prices without VAT
+```
+
+This only reads the prices and creates nothing at Hetzner.
+Hetzner bills every started hour of a server, so the hours of a session include setup and teardown.
+The reserved IPv4 and the Volume are billed all the time.
+The prices used are saved to `eval/results/prices-<date>.json`; `--prices <file>` calculates with them again.
 
 ## Security
 
