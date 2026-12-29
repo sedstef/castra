@@ -1,78 +1,82 @@
 % Castra poster, A0 portrait. Build with "make".
-% Content only, the layout is in fhjposter.sty.
+% Content only, the layout is in fhjposter.sty, the centre image in
+% figures/castra-stack.tex. There are no section boxes on purpose: the required
+% sections are numbered callouts around the image (implementation = the image).
 \documentclass{article}
 \usepackage{fhjposter}
 \usepackage[english]{babel}
 \usepackage{csquotes}
 \usepackage[style=numeric, sorting=none, backend=biber]{biblatex}
 \addbibresource{../docs/references.bib}
-\renewcommand{\bibfont}{\small}
+\renewcommand{\bibfont}{\footnotesize}
+\setlength{\bibitemsep}{0pt}
+\DeclareFieldFormat{url}{\url{#1}}
+\urlstyle{same}
+\AtEveryBibitem{\clearfield{urlyear}\clearfield{urlmonth}\clearfield{urlday}}
+
+% Median of the whole run, from eval/results/2026-12-29_103329/summary.md
+\newcommand{\setuptotal}{13:17}
+\newcommand{\teardowntotal}{4:34}
 
 \postertitle{Castra}
 \postersubtitle{Scalable and Secure On-Demand CI Infrastructure\\ with MicroK8s and Jenkins}
-\posterauthor{\textbf{Stefan Sedelmaier BSc}, FH JOANNEUM, \todo{email}\\
-  Supervisor: \todo{name}}
+\posterauthor{\textbf{Stefan Sedelmaier BSc}, FH JOANNEUM, stefan@sedelmaier.at\\
+  Supervisor: FH-Prof. DI Dr. Klaus Gebeshuber
+}
 \posterurl{https://gitlab.itplus.fh-joanneum.at/study/ims/ims25w/students/z61i14/projwork/castra}
 
 \begin{document}
 \makepostertitle
-% Grid: 3 columns x 19 rows (50 mm each). Column 1 stays free from row 14 on,
-% that is where the green shapes are. Add "showframe" to poster={...} to see the grid.
-\begin{tcbposter}[
-  poster={columns=3, rows=19, spacing=12mm},
-  boxes={fhjbox},
-]
+\input{figures/castra-stack}
 
-\posterbox[title=Problem \& Motivation]{name=problem, column=1, row=1, rowspan=4}{%
-  \todo{Which security problem, and why does it matter?}
+% Positions in mm from the bottom left corner of the page. The green shapes
+% cover the bottom left up to about x=274, y=274.
+\begin{tikzpicture}[remember picture, overlay, x=1mm, y=1mm,
+  leader/.style={draw=fhjred, line width=1.4mm, -{Circle[length=6mm]}}]
+\begin{scope}[shift={(current page.south west)}]
 
+\callout{problem}{30,978}{370mm}{1}{Problem}{\large
+  A CI server runs code it cannot trust: every build script, test and dependency
+  is arbitrary code. Without isolation, a malicious build can reach databases,
+  secrets and the cluster.
+}
+
+\callout{objective}{430,978}{381mm}{2}{Objective}{\large
   Roman legions built a \emph{castra} the same way at every stop and took it down
-  when they moved on~\cite{polybius,josephus}.
+  when they moved on~\cite{polybius,josephus}. This CI should work like that: secure,
+  scalable, and paid for only while it is needed.
 }
 
-\posterbox[title=Objectives]{name=objectives, column=1, row=5, rowspan=4}{%
-  \begin{itemize}
-    \item Create the CI with a single Ansible command
-    \item Tear it down completely with a second one
-    \item Scale build capacity by adding nodes
-    \item Keep it secure and cost-efficient
-  \end{itemize}
+\callout{approach}{290,306}{245mm}{3}{Approach}{\small
+  STRIDE threat model~\cite{stride}. A test pod then tries what a malicious build
+  would try, before and after hardening. Setup and teardown are timed in 3 full runs.
 }
 
-\posterbox[title=Approach]{name=approach, column=1, row=9, rowspan=5}{%
-  \begin{itemize}
-    \item Three servers on Hetzner Cloud
-    \item Set up from scratch by Ansible
-    \item Benchmark: repeated setup and teardown, timed per phase
-    \item \todo{threat model, cost comparison}
-  \end{itemize}
+% verify_hardening: docs/08-security.md; cost: eval/cost.py, prices of 2026-12-29
+\callout{results}{290,230}{245mm}{4}{Results}{%
+  \keyfigure{19 → 0}{forbidden targets a build can reach, of 19 tested}
+  \keyfigure{\setuptotal}{min to set up, \teardowntotal\ to tear down (median; +\,=\,share per part)}
+  \keyfigure{€\,3.26}{a month for 20 one-hour sessions, always on: €\,63.05}
 }
 
-\posterbox[title=Implementation]{name=implementation, column=2, span=2, row=1, rowspan=7}{%
-  \centering
-  \input{figures/architecture}
-
-  \raggedright
-  \todo{Key technical decisions, 2--3 bullets}
+\callout{lessons}{560,306}{251mm}{5}{Lessons learned}{\small
+  \textbf{Correct manifests prove nothing.} MicroK8s did not enforce RBAC by default,
+  so any API token was cluster admin. Only testing showed it.\par\vspace{3mm}
+  \textbf{Disposable still needs a memory.} Let's Encrypt limits repeated
+  certificates~\cite{le-limits}, so they stay on the state volume.
 }
 
-\posterbox[title=Results]{name=results, column=2, span=2, row=8, rowspan=6}{%
-  \textbf{Duration per setup phase} (min:s, median of 3 runs)\par
-  \centering
-  \input{figures/setup-times}
+\callout{conclusion}{560,190}{251mm}{6}{Conclusion}{\small
+  A CI can be isolated and cheap at once: restricted pods~\cite{k8s-pss}, default-deny
+  networks~\cite{k8s-netpol}, rebuilt on demand. Still open: builds can
+  reach the internet, no MFA, a single control plane.
 }
 
-\posterbox[title=Conclusions \& Lessons Learned]{name=conclusions, column=2, span=2, row=14, rowspan=3}{%
-  \begin{itemize}
-    \item \todo{Main outcome}
-    \item \todo{Lesson learned}
-  \end{itemize}
-}
+\draw[leader] ([shift={(8,-4)}]problem.south west) |- (at agents);
+\draw[leader] (lessons no.north) -- (lessons no.north |- at microk8s);
 
-\posterbox[title=References]{name=references, column=2, span=2, row=17, rowspan=3}{%
-  \printbibliography[heading=none]
-  \todo{papers, standards and documentation used}
-}
-
-\end{tcbposter}
+\node[anchor=south west, inner sep=0, text width=521mm] at (290,20)
+  {{\small\bfseries\color{fhjdark}References\par}\vspace{1mm}\printbibliography[heading=none]};
+\end{scope}
+\end{tikzpicture}
 \end{document}

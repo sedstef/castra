@@ -1,0 +1,104 @@
+% Centre image: two kinds of diagram, merged on purpose without hiding the seam.
+%   bottom: architecture stack as solid 3D slabs (Ansible, Hetzner Cloud, MicroK8s)
+%   top:    flat context diagram (services, agents, who talks to whom)
+% The pins connect both: each one ends on the server the service runs on.
+% The setup times (+min:s) come from setup-times.csv, see Makefile.
+% Placed on the page itself, callouts are in poster.tex. Unit is mm. Slabs are drawn in (x,y,z), z goes to the back.
+%
+% \slab{x0}{x1}{y0}{y1}{z0}{z1}{colour}
+\newcommand{\slab}[7]{%
+  \fill[#7] (#1,#3,#5) -- (#2,#3,#5) -- (#2,#4,#5) -- (#1,#4,#5) -- cycle;
+  \fill[#7!65!black] (#2,#3,#5) -- (#2,#3,#6) -- (#2,#4,#6) -- (#2,#4,#5) -- cycle;
+  \fill[#7!55!white] (#1,#4,#5) -- (#2,#4,#5) -- (#2,#4,#6) -- (#1,#4,#6) -- cycle;}
+% \server{x0}{x1}{name}{size}: tile on top of the MicroK8s slab
+\newcommand{\server}[4]{%
+  \filldraw[fill=white, draw=fhjdark, line width=1mm, line join=round]
+    (#1,132,36) -- (#2,132,36) -- (#2,132,164) -- (#1,132,164) -- cycle;
+  \node[anchor=base west, inner sep=0, cm={1,0,0.36,1,(0,0)}] at (#1+9,132,65)
+    {\textbf{#3}};
+  \node[anchor=base west, inner sep=0, cm={1,0,0.36,1,(0,0)}] at (#1+9,132,45)
+    {\footnotesize #4};}
+% \phasetime{row}: median duration of a setup phase, row as in the CSV
+\pgfplotstableread[col sep=comma]{figures/setup-times.csv}\setuptimes
+\newcommand{\phasetime}[1]{%
+  \pgfplotstablegetelem{#1}{label}\of\setuptimes\textbf{+\pgfplotsretval}}
+\begin{tikzpicture}[remember picture, overlay,
+  x={(1mm,0mm)}, y={(0mm,1mm)}, z={(0.45mm,0.62mm)},
+  slab text/.style={anchor=west, inner sep=0},
+  kept/.style={fill=white, text=fhjdark, rounded corners=2mm, inner xsep=5mm,
+               minimum height=20mm, font=\small\bfseries},
+  service/.style={circle, draw=fhjblack, fill=white, line width=1.6mm,
+                  minimum size=112mm, inner sep=0, align=center, font=\small},
+  ephemeral/.style={dash pattern=on 7mm off 4mm},
+  outside/.style={draw=fhjblack, fill=white, line width=1mm, align=center,
+                  inner xsep=6mm, minimum height=30mm},
+  flow/.style={-{Latex[length=8mm]}, draw=fhjblack, line width=1.4mm,
+               shorten >=2mm, shorten <=2mm},
+  flow text/.style={fill=white, inner sep=1.5mm, align=center, font=\small},
+  pin/.style={draw=fhjred, line width=1mm, dash pattern=on 3mm off 2.5mm},
+]
+  \begin{scope}[shift={([xshift=30mm, yshift=325mm]current page.south west)}]
+  % --- Stack
+  \slab{0}{688}{0}{44}{0}{200}{fhjdark}
+  \slab{10}{681}{44}{88}{10}{190}{fhjmoss}
+  \slab{20}{671}{88}{132}{20}{180}{fhjgreen}
+
+  \node[slab text, text=white] at (14,22,0) {\Large\textbf{Ansible}};
+  \node[slab text, text=white] at (190,22,0)
+    {One command up, one command down};
+  \node[slab text, text=white] at (24,66,10) {\Large\textbf{Hetzner Cloud}};
+  \node[slab text, text=white, align=left, font=\small] at (190,66,10)
+    {3 servers, rebuilt each time.\\ These stay after teardown:};
+  \node[kept, anchor=west] (ip) at (345,66,10) {Reserved IPv4};
+  \node[kept, anchor=west] at ([xshift=6mm]ip.east) {State volume};
+  \node[slab text] at (34,110,20) {\Large\textbf{MicroK8s}};
+  \node[slab text] at (190,110,20)
+    {RBAC, network policies, ingress, TLS certificates};
+
+  \node[slab text, anchor=east, text=white] at (674,22,0) {\textbf{\setuptotal\ in total}};
+  \node[slab text, anchor=east, text=white] at (667,66,10) {\phasetime{0}};
+  \node[slab text, anchor=east] at (657,110,20) {\phasetime{1}};
+
+  \server{40}{206}{agents}{1 vCPU, 2 GB}
+  \server{221}{441}{apps}{2 vCPU, 4 GB}
+  \server{456}{651}{controlplane}{2 vCPU, 4 GB}
+
+  % --- Context diagram
+  \coordinate (agents at)    at (165,375);
+  \coordinate (sonar at)     at (345,315);
+  \coordinate (jenkins at)   at (400,462);
+  \coordinate (authentik at) at (625,375);
+
+  % pins, behind the services
+  \foreach \x/\from in {165/375, 345/315, 430/462, 625/375} {
+    \draw[pin] (\x,\from) -- (\x,210);
+    \fill[fhjred] (\x,210) circle[x radius=5mm, y radius=3.2mm];
+  }
+
+  \node[service] (authentik) at (authentik at)
+    {{\large\textbf{authentik}}\\ one login\\ for everything\\ \phasetime{5}};
+  \node[service] (jenkins) at (jenkins at)
+    {{\large\textbf{Jenkins}}\\ orchestrates,\\ never builds\\ \phasetime{7}};
+  \node[service] (sonar) at (sonar at)
+    {{\large\textbf{SonarQube}}\\ quality gate\\ \phasetime{6}};
+  \foreach \d in {16,8}
+    \node[service, ephemeral, draw=fhjblack!45, line width=1mm]
+      at ([shift={(-\d mm,\d mm)}]agents at) {};
+  \node[service, ephemeral] (agents) at (agents at)
+    {{\large\textbf{Agents}}\\ one pod per build,\\ then deleted};
+  \node[outside] (dev) at (640,505) {Developer};
+  \node[outside] (git) at (225,515) {GitHub};
+
+  \draw[flow] (dev) -- node[flow text] {starts a build} (jenkins);
+  \draw[flow] (jenkins) -- node[flow text] {login (OIDC)} (authentik);
+  \draw[flow] (sonar) -- node[flow text, pos=0.56] {login (SAML)} (authentik);
+  \draw[flow] (jenkins) -- node[flow text] {starts a pod} (agents);
+  \draw[flow] (agents) -- node[flow text, fill=none, anchor=north, xshift=-1mm, yshift=-12mm, inner sep=0] {code analysis} (sonar);
+  \draw[flow] (agents) -- node[flow text] {checkout} (git);
+
+  % anchors for the callouts
+  \coordinate (at agents)   at (112,410);
+  \coordinate (at ansible)  at (300,6,0);
+  \coordinate (at microk8s) at (545,110,20);
+  \end{scope}
+\end{tikzpicture}
