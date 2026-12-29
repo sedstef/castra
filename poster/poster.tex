@@ -35,45 +35,51 @@
   leader/.style={draw=fhjred, line width=1.4mm, -{Circle[length=6mm]}}]
 \begin{scope}[shift={(current page.south west)}]
 
-\callout{problem}{30,978}{370mm}{1}{Problem}{\large
-  A CI server runs code it cannot trust: every build script, test and dependency
-  is arbitrary code. Without isolation, a malicious build can reach databases,
-  secrets and the cluster.
+% The name: a castra was not strong, but quick to rebuild (Whiston's translation)
+\node[anchor=north west, inner sep=0] at (30,990)
+  {\textcolor{fhjdark}{\textbf{\emph{“They set fire to their camp, and this they do
+   because it will be easy for them to erect another camp.”}}} Josephus on the Roman \emph{castra}~\cite{josephus}};
+
+% cost: eval/cost.py, prices of 2026-12-29
+\callout{problem}{30,962}{370mm}{1}{Problem}{\large
+  A complete CI costs money around the clock, even when nobody builds.
+  Set up by hand, it is slow to rebuild and does not scale.
 }
 
-\callout{objective}{430,978}{381mm}{2}{Objective}{\large
-  Roman legions built a \emph{castra} the same way at every stop and took it down
-  when they moved on~\cite{polybius,josephus}. This CI should work like that: secure,
-  scalable, and paid for only while it is needed.
+\callout{objective}{430,962}{381mm}{2}{Objective}{\large
+  A CI that can be rebuilt at any time: one command up, one command down,
+  its data kept, and more servers when more builds need them.
 }
 
 \callout{approach}{290,306}{245mm}{3}{Approach}{\small
-  STRIDE threat model~\cite{stride}. A test pod then tries what a malicious build
-  would try, before and after hardening. Setup and teardown are timed in 3 full runs.
+  Everything is code: Ansible creates servers, cluster and services from nothing.
+  3 full runs are timed and the cost is calculated. A STRIDE threat
+  model~\cite{stride} and a test pod check the isolation.
 }
 
-% verify_hardening: docs/08-security.md; cost: eval/cost.py, prices of 2026-12-29
-\callout{results}{290,230}{245mm}{4}{Results}{%
-  \keyfigure{19 → 0}{forbidden targets a build can reach, of 19 tested}
+% verify_hardening: docs/08-security.md
+\callout{results}{290,224}{245mm}{4}{Results}{%
   \keyfigure{\setuptotal}{min to set up, \teardowntotal\ to tear down (median; +\,=\,share per part)}
   \keyfigure{€\,3.26}{a month for 20 one-hour sessions, always on: €\,63.05}
+  \keyfigure{19 → 0}{forbidden targets a build can reach, before and after hardening}
 }
 
 \callout{lessons}{560,306}{251mm}{5}{Lessons learned}{\small
-  \textbf{Correct manifests prove nothing.} MicroK8s did not enforce RBAC by default,
-  so any API token was cluster admin. Only testing showed it.\par\vspace{3mm}
   \textbf{Disposable still needs a memory.} Let's Encrypt limits repeated
-  certificates~\cite{le-limits}, so they stay on the state volume.
+  certificates~\cite{le-limits}, so they stay on the state volume.\par\vspace{3mm}
+  \textbf{Correct manifests prove nothing.} MicroK8s did not enforce RBAC by default,
+  so any API token was cluster admin. Only testing showed it.
 }
 
-\callout{conclusion}{560,190}{251mm}{6}{Conclusion}{\small
-  A CI can be isolated and cheap at once: restricted pods~\cite{k8s-pss}, default-deny
-  networks~\cite{k8s-netpol}, rebuilt on demand. Still open: builds can
-  reach the internet, no MFA, a single control plane.
+\callout{conclusion}{560,196}{251mm}{6}{Conclusion}{\small
+  A complete CI does not have to run all the time: it is back in 13 minutes, for a
+  fraction of the cost. Isolation is rebuilt with it: restricted
+  pods~\cite{k8s-pss}, default-deny networks~\cite{k8s-netpol}.
+  Still open: a single control plane, no MFA.
 }
 
-\draw[leader] ([shift={(8,-4)}]problem.south west) |- (at agents);
-\draw[leader] (lessons no.north) -- (lessons no.north |- at microk8s);
+\draw[leader] ([shift={(8,-4)}]problem.south west) |- (at hetzner);
+\draw[leader] (lessons no.north) |- (volume.east);
 
 \node[anchor=south west, inner sep=0, text width=521mm] at (290,20)
   {{\small\bfseries\color{fhjdark}References\par}\vspace{1mm}\printbibliography[heading=none]};

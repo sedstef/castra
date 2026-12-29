@@ -50,7 +50,7 @@
   \node[slab text, text=white, align=left, font=\small] at (190,66,10)
     {3 servers, rebuilt each time.\\ These stay after teardown:};
   \node[kept, anchor=west] (ip) at (345,66,10) {Reserved IPv4};
-  \node[kept, anchor=west] at ([xshift=6mm]ip.east) {State volume};
+  \node[kept, anchor=west] (volume) at ([xshift=6mm]ip.east) {State volume};
   \node[slab text] at (34,110,20) {\Large\textbf{MicroK8s}};
   \node[slab text] at (190,110,20)
     {RBAC, network policies, ingress, TLS certificates};
@@ -97,8 +97,6 @@
   \draw[flow] (agents) -- node[flow text] {checkout} (git);
 
   % anchors for the callouts
-  \coordinate (at agents)   at (112,410);
-  \coordinate (at ansible)  at (300,6,0);
-  \coordinate (at microk8s) at (545,110,20);
+  \coordinate (at hetzner) at (17,66,10);
   \end{scope}
 \end{tikzpicture}
