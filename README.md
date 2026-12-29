@@ -240,19 +240,22 @@ A Jenkinsfile must not contain double curly braces, since the Helm chart would e
 Jenkins runs an own image, built from `images/jenkins/`:
 
 - `Dockerfile` - the official Jenkins LTS image, pinned by digest
-- `plugins.txt` - the plugins we use directly, each pinned to a version
+- `plugins.txt` - the plugins we use directly, each pinned to a version (edited by hand)
+- `plugins.lock.txt` - all plugins including the dependencies, with exact versions (generated, like `composer.lock`)
+- `update-lock.sh` - generates `plugins.lock.txt` from `plugins.txt` (like `composer update`)
 
-Dependencies of these plugins are not listed: they are resolved to the latest compatible version when the image is built.
-The image contains the complete resolved list, e.g. for the running Jenkins:
+The image is built only from `plugins.lock.txt`, so every build has the same plugins.
+To add or update a plugin, edit `plugins.txt`, update the lock file and re-run `ansible/site.yml`:
 
 ```
-kubectl --kubeconfig ~/.kube/ims-ci@hetzner.yaml -n jenkins exec jenkins-0 -c jenkins -- cat /usr/share/jenkins/ref/plugins-installed.txt
+images/jenkins/update-lock.sh
 ```
 
-To add or update a plugin, edit `plugins.txt` and re-run `ansible/site.yml`.
+This also updates all dependencies to their latest compatible versions; commit both files.
+Run it after changing the base image in the `Dockerfile` as well. The build fails if a plugin in `plugins.txt` is missing in the lock file.
 The playbook builds the image locally with podman, pushes it to the cluster's registry and restarts Jenkins with it.
 The image tag is a hash of `images/jenkins/`: as long as nothing there changes, the image is not rebuilt
-(the locally cached one is reused, also after a teardown), so the resolved dependencies stay the same.
+(the locally cached one is reused, also after a teardown).
 Jenkins only loads the plugins from the image; plugins installed through the UI are removed on the next restart.
 
 If authentik is down, log in with the emergency user `jenkins-escape` and the password `jenkins_escape_hatch_password` from the vault

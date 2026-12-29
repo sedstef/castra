@@ -4,15 +4,16 @@
 # SSH tunnel - the registry itself (NodePort 32000) is only reachable from the
 # nodes (cluster firewall), since it has no authentication.
 #
-# The tag is a hash of Dockerfile + plugins.txt: unchanged files -> same tag
-# -> the locally cached image is reused, so dependencies resolved at the
-# first build stay the same across cluster rebuilds. A changed file builds a
-# new image (with freshly resolved dependencies).
+# The tag is a hash of Dockerfile, plugins.txt and plugins.lock.txt: unchanged
+# files -> same tag -> the locally cached image is reused. A changed file
+# builds a new image. All plugin versions come from plugins.lock.txt, so every
+# computer builds an image with the same plugins.
 
 - name: Compute the Jenkins image tag
   ansible.builtin.set_fact:
     jenkins_image_tag: "{{ (lookup('ansible.builtin.file', jenkins_image_dir + '/Dockerfile')
-      + lookup('ansible.builtin.file', jenkins_image_dir + '/plugins.txt')) | hash('sha256') | truncate(12, true, '') }}"
+      + lookup('ansible.builtin.file', jenkins_image_dir + '/plugins.txt')
+      + lookup('ansible.builtin.file', jenkins_image_dir + '/plugins.lock.txt')) | hash('sha256') | truncate(12, true, '') }}"
 
 - name: Set the Jenkins image name
   ansible.builtin.set_fact:
