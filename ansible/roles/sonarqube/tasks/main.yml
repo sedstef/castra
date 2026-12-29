@@ -3,7 +3,7 @@
 # volume, then configures it through the Web API (configure.yml): admin
 # password, login via authentik (SAML), groups and permissions. The SAML
 # provider itself is registered in authentik by the authentik role
-# (blueprint castra-sonarqube).
+# (blueprint castra).
 
 - name: Create the SonarQube namespace
   kubernetes.core.k8s:
@@ -30,17 +30,33 @@
         monitoring-passcode: "{{ sonarqube_monitoring_passcode }}"
   no_log: true
 
+- name: Create the SonarQube volumes
+  kubernetes.core.k8s:
+    state: present
+    template: state-volume.yaml.j2
+  vars:
+    volume_name: "{{ item.name }}"
+    volume_namespace: "{{ sonarqube_namespace }}"
+    volume_size: "{{ item.size }}"
+  loop:
+    - {name: sonarqube-postgres, size: 2Gi}
+    # data, extensions, logs and temp (subPaths). Mostly the Elasticsearch
+    # indexes: they could be rebuilt from the database, but that would slow
+    # down every first start after a rebuild.
+    - {name: sonarqube-data, size: 1Gi}
+  loop_control:
+    label: "{{ item.name }}"
+
 - name: Deploy Postgres for SonarQube
   kubernetes.core.k8s:
     state: present
     template: postgres.yaml.j2
     wait: true
     wait_timeout: 300
-
-- name: Create the SonarQube data volume
-  kubernetes.core.k8s:
-    state: present
-    template: storage.yaml.j2
+  vars:
+    postgres_db: sonarqube
+    postgres_namespace: "{{ sonarqube_namespace }}"
+    postgres_password_secret: {name: sonarqube-secrets, key: postgres-password}
 
 # SonarSource publishes the chart only in a Helm repository, not as OCI.
 # chart_repo_url (helm --repo) uses it without `helm repo add`, but helm

@@ -2,7 +2,7 @@
 # Deploys the Jenkins controller (Helm) with login via authentik (OIDC,
 # configured as code in templates/jenkins.yaml.j2), build agents as pods on the
 # agent nodes and the pipeline jobs (files/jobs). The OIDC client itself is
-# registered in authentik by the authentik role (blueprint castra-jenkins), the
+# registered in authentik by the authentik role (blueprint castra), the
 # SonarQube token (sonarqube_jenkins_token) comes from role sonarqube.
 
 - name: Build and push the Jenkins image
@@ -47,7 +47,11 @@
 - name: Create the Jenkins home volume
   kubernetes.core.k8s:
     state: present
-    template: storage.yaml.j2
+    template: state-volume.yaml.j2
+  vars:
+    volume_name: jenkins-home
+    volume_namespace: "{{ jenkins_namespace }}"
+    volume_size: 5Gi
 
 - name: Deploy Jenkins
   kubernetes.core.helm:

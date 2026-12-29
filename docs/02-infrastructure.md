@@ -20,7 +20,10 @@
 
 - Ubuntu 26.04 on all nodes
 - dedicated `agents` node -> builds don't compete with controller/SonarQube for RAM
-- scaling: more agent nodes (TODO: how, see goals in introduction)
+- all servers in one list, `cluster_nodes` in `group_vars/all/vars.yml` (name, server type, groups)
+  - groups decide the use: `control_planes`, `worker_nodes`, `state_node`, `agent_nodes`
+  - servers, inventory, firewall and the nodes for the build agents follow from it
+- scaling: one more entry with the groups `worker_nodes`, `agent_nodes`, then raise `jenkins_agent_max_pods`
 
 ## Persistent Resources
 
@@ -33,7 +36,7 @@
   - attached to `apps`, auto-detached on server delete
   - re-attached by name on rebuild, no backup/restore
   - mounted at `/mnt/ims-ci-state` on `apps` (role `state_volume`), one directory per service
-  - exposed as local PersistentVolumes (StorageClass `local-state`), see Central User Management
+  - exposed as static local PersistentVolumes, see Central User Management
   - TODO: SonarQube data, Jenkins jobs
 - comparison: Volume vs. Object Storage (manual access keys)
 
@@ -67,11 +70,11 @@
   - problem: fixed `sleep 25` + `ssh-keyscan` -> race, sshd not up yet -> failure
   - fix: `wait_for` port 22 (`OpenSSH` banner) + `ssh-keyscan` with retries
 - dynamic inventory via `add_host`
-  - groups `control_planes`, `worker_nodes`
+  - groups from `cluster_nodes`
 
 ## Firewall
 
-- Hetzner Cloud firewall `ims-ci-firewall`, applied to all three servers (`hcluster.yml`)
+- Hetzner Cloud firewall `ims-ci-firewall`, applied to all servers of the cluster (`hcluster.yml`)
 - trigger: the MicroK8s registry (NodePort 32000) answered on every node from the internet, without authentication
   - anyone could push images, e.g. replace the Jenkins image -> code execution in the cluster
   - same for all other NodePorts and node ports (kubelet, dqlite, ...)
@@ -87,7 +90,7 @@
 ## Teardown
 
 - `ansible/delete_site.yml`
-- deletes all servers -> cluster gone
+- deletes the servers with the label `castra-role=cluster` -> cluster gone, other servers in the Hetzner project are not touched
 - primary IP, SSH key, Volume kept
 - rebuild -> same IP, same data
 - TODO: cost per session / per month (servers vs. kept resources)

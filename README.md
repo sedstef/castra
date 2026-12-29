@@ -58,12 +58,12 @@ ansible-playbook ansible/site.yml
 This will:
 
 1. Register the SSH key and reserve a primary IPv4 in Hetzner Cloud.
-2. Create three Ubuntu 26.04 servers: `controlplane` (`cpx22`),
+2. Create the Ubuntu 26.04 servers listed in `cluster_nodes` (`vars.yml`): `controlplane` (`cpx22`),
    `apps` (`cpx22`, hosts jenkins-controller + sonarqube)
    and `agents` (`cpx12`, dedicated to dynamic build-agent pods).
    Create (or re-attach, on a rebuild) the `ims-ci-state` Volume on `apps`.
-3. Wait for SSH on all three servers and add their host keys to `~/.ssh/known_hosts`.
-4. Install MicroK8s (snap, pinned to the `1.35/stable` track) on all three servers.
+3. Wait for SSH on all servers and add their host keys to `~/.ssh/known_hosts`.
+4. Install MicroK8s (snap, pinned to the `1.35/stable` track) on all servers.
 5. Enforce RBAC and enable the `dns`, `ingress`, `cert-manager` and `registry` addons on the control plane.
 6. Create a join token on the control plane and join `apps` and `agents` to the cluster as worker nodes.
 7. Fetch the kubeconfig to `~/.kube/ims-ci@hetzner.yaml`.
@@ -210,7 +210,8 @@ For every build it starts a pod in the namespace `jenkins-agents` and deletes it
 Pipelines request one with `agent { label 'kubernetes' }`.
 
 - Image: the official `jenkins/inbound-agent` with Java 21, pinned by digest (`jenkins_agent_image_tag` in `vars.yml`).
-- Placement: only on the nodes in `jenkins_agent_nodes` (default: `agents`).
+- Placement: only on the servers in the group `agent_nodes` (`cluster_nodes` in `vars.yml`; default: `agents`).
+  To add one, add an entry there and re-run `ansible/site.yml`.
 - Parallel builds: `jenkins_agent_max_pods` (default 1, the 2 GB node fits one agent); further builds wait in the queue.
   Raise it after adding nodes or choosing a bigger server type.
 - The pods are unprivileged: no root, no capabilities, no Kubernetes API token.
@@ -297,7 +298,7 @@ ansible-playbook ansible/delete_site.yml
 ```
 
 This saves the TLS certificates to the Volume (see above), backs the Volume up to Nextcloud (see below),
-then deletes all servers, and with them the MicroK8s cluster.
+then deletes the servers of the cluster (label `castra-role=cluster`), and with them the MicroK8s cluster.
 If the backup fails, nothing is deleted; `-e backup_enabled=false` tears down without a backup.
 The primary IP, the SSH key and the `ims-ci-state` Volume are kept,
 so re-running `ansible/site.yml` recreates the cluster under the same IP address.
@@ -305,7 +306,7 @@ so re-running `ansible/site.yml` recreates the cluster under the same IP address
 ## Evaluation
 
 The scripts in `eval/` measure how long setup and teardown take, and compare the cost of on-demand sessions with running the cluster all the time.
-They need only Python and `kubectl`, besides the prerequisites above.
+They need only Python (with PyYAML, which Ansible installs) and `kubectl`, besides the prerequisites above.
 
 | Script              | What it does                                                                                     |
 |---------------------|--------------------------------------------------------------------------------------------------|
@@ -384,7 +385,7 @@ Afterwards the log is in `eval/results/benchmark-vm.log` (git-ignored, overwritt
 - Only files tracked by git are copied to the VM (uncommitted changes included), so `git add` new files first.
 - Don't run `site.yml` or `delete_site.yml` locally in the meantime, they would change the cluster being measured.
 - The VM holds a copy of `.env`, `.vault-pass` and the SSH key. If the playbook is not run to the end, delete the VM in the Hetzner console.
-- The VM has the label `castra-role=benchmark`, so `delete_site.yml` keeps it.
+- The VM has the label `castra-role=benchmark`; `delete_site.yml` only deletes servers with `castra-role=cluster`.
 - If `admin_source_cidrs` is restricted, it must include the VM's address.
 - The times are those of a computer in the same data centre, a normal connection takes longer.
 

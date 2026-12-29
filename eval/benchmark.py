@@ -48,7 +48,6 @@ PHASES = {
     "sonarqube_node": "cluster preparation",
     "hardening": "cluster preparation",
     "cluster_issuer": "cluster preparation",
-    "local_storage": "cluster preparation",
     "tls_state": "TLS certificates",
 }
 
@@ -108,7 +107,7 @@ def play(playbook, log, *extra_vars):
 
 def servers():
     """The cluster's servers, without the VM of ansible/benchmark.yml."""
-    return [s for s in hetzner.get("servers")["servers"] if s["labels"].get("castra-role") != "benchmark"]
+    return [s for s in hetzner.get("servers")["servers"] if s["labels"].get("castra-role") == "cluster"]
 
 
 def new_certificates():

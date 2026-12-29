@@ -1,6 +1,6 @@
 ---
 # Saves the TLS certificates to the state volume, backs the volume up to
-# Nextcloud (encrypted, role backup), then deletes all Hetzner Cloud servers. The reserved primary IP, the registered
+# Nextcloud (encrypted, role backup), then deletes the servers of the cluster. The reserved primary IP, the registered
 # SSH key and the ims-ci-state Volume are kept: the IP so re-running site.yml
 # gives back the same address (needed for the ims-ci.sedelmaier.at DNS
 # record), the volume so SonarQube/Jenkins state survives the rebuild - see
@@ -21,12 +21,12 @@
         hcloud_token: "{{ (lookup('file', playbook_dir + '/../.env') | regex_search('HCLOUD_TOKEN=(.*)', '\\1'))[0] | trim }}"
       no_log: true
 
-    - name: Look up the apps server, which holds the state volume
+    - name: Look up the server that holds the state volume
       hetzner.hcloud.hcloud_server_info:
-        name: apps
+        name: "{{ state_node_name }}"
       register: apps_info
 
-    - name: Add the apps server to the inventory
+    - name: Add it to the inventory
       add_host:
         name: "{{ apps_info.hcloud_server_info[0].ipv4_address }}"
         groups: state_node
@@ -61,7 +61,7 @@
         - backup_enabled | bool
         - apps_info.hcloud_server_info | length > 0
 
-- name: Delete all Hetzner Cloud servers
+- name: Delete the servers of the cluster
   hosts: localhost
   gather_facts: no
 
@@ -74,15 +74,14 @@
         hcloud_token: "{{ (lookup('file', playbook_dir + '/../.env') | regex_search('HCLOUD_TOKEN=(.*)', '\\1'))[0] | trim }}"
       no_log: true
 
-    # All but the VM of benchmark.yml, which may be running this playbook.
-    # "!key": servers without this label; "castra-role!=benchmark" would not
-    # find servers without labels, i.e. the cluster.
-    - name: Fetch all servers from Hetzner Cloud
+    # Only servers created by site.yml: not the VM of benchmark.yml, which may
+    # be running this playbook, and nothing else in the Hetzner project.
+    - name: Fetch the servers of the cluster
       hetzner.hcloud.hcloud_server_info:
-        label_selector: "!castra-role"
+        label_selector: castra-role=cluster
       register: server_info
 
-    - name: Delete all servers
+    - name: Delete the servers
       loop: "{{ server_info.hcloud_server_info }}"
       hetzner.hcloud.hcloud_server:
         name: "{{ item.name }}"

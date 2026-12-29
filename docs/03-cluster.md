@@ -82,7 +82,7 @@
 
 - status: accepted (2026-12-08)
 - context
-  - services need Kubernetes resources beyond Helm charts: StorageClass/PV/PVC, Postgres StatefulSet, Secrets, ClusterIssuers, authentik blueprints
+  - services need Kubernetes resources beyond Helm charts: PV/PVC, Postgres StatefulSet, Secrets, ClusterIssuers, authentik blueprint
   - question: Jinja templates inside the Ansible roles, or plain manifests in a separate `k8s/` folder?
   - constraints
     - one command builds everything (`site.yml`), order matters: volume -> restore certificates -> issuers -> Postgres -> Helm -> backup
@@ -104,6 +104,7 @@
   - one `templates/*.yaml.j2` per concern, valid Kubernetes manifest apart from `{{ var }}` substitutions, no logic
     - exception: generated content (users blueprint)
   - secret values only from Ansible Vault, never written to files in the repo
+  - manifests used by several services once in `ansible/templates/` (Postgres, state volume), with variables set by the role
   - Helm values in a separate `values.yaml.j2` per chart
   - preview changes with `ansible-playbook ansible/site.yml --check --diff`
 - consequences

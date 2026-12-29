@@ -1,0 +1,43 @@
+# A directory of the ims-ci-state volume as PersistentVolume + claim, so the
+# data survives a cluster rebuild. The directory is created with its owner by
+# role state_volume. Volume and claim name each other, so they need no
+# StorageClass ("" also keeps the default one from being used).
+#
+#   volume_name       name of the directory, the volume and the claim
+#   volume_namespace  namespace of the claim
+#   volume_size       e.g. 2Gi (not enforced for local volumes)
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ volume_name }}
+spec:
+  capacity:
+    storage: {{ volume_size }}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: {{ volume_namespace }}
+    name: {{ volume_name }}
+  local:
+    path: {{ state_volume_mount }}/{{ volume_name }}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: [{{ state_node_name }}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ volume_name }}
+  namespace: {{ volume_namespace }}
+spec:
+  storageClassName: ""
+  volumeName: {{ volume_name }}
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ volume_size }}

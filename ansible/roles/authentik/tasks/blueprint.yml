@@ -1,0 +1,79 @@
+---
+# Makes sure the castra blueprint is applied before the playbook goes on
+# (Jenkins needs its OIDC client, SonarQube its SAML provider).
+
+- name: Set the blueprint API parameters
+  ansible.builtin.set_fact:
+    authentik_api: "https://{{ authentik_host }}/api/v3"
+    authentik_blueprint_path: mounted/secret-authentik-blueprints/castra.yaml
+
+# authentik discovers new blueprint files only hourly
+- name: Look up the blueprint discovery schedule
+  ansible.builtin.uri:
+    url: "{{ authentik_api }}/tasks/schedules/?actor_name=authentik.blueprints.v1.tasks.blueprints_discovery"
+    headers:
+      Authorization: "Bearer {{ authentik_bootstrap_token }}"
+  register: authentik_discovery_schedule
+  until: authentik_discovery_schedule.json.results | default([]) | length > 0
+  retries: 30
+  delay: 5
+  no_log: true
+
+- name: Trigger the blueprint discovery
+  ansible.builtin.uri:
+    url: "{{ authentik_api }}/tasks/schedules/{{ authentik_discovery_schedule.json.results[0].id }}/send/"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ authentik_bootstrap_token }}"
+    status_code: [200, 204]
+  changed_when: false
+  no_log: true
+
+- name: Wait until authentik has found the castra blueprint
+  ansible.builtin.uri:
+    url: "{{ authentik_api }}/managed/blueprints/?search=castra&page_size=100"
+    headers:
+      Authorization: "Bearer {{ authentik_bootstrap_token }}"
+  register: authentik_blueprints
+  until: authentik_blueprints.json.results | default([]) | selectattr('path', 'equalto', authentik_blueprint_path) | length == 1
+  retries: 60
+  delay: 5
+  no_log: true
+
+# The database on the state volume (or in a backup) still has the instances
+# castra-users, castra-jenkins and castra-sonarqube of older versions, whose
+# files no longer exist. Deleting an instance keeps the objects it created.
+- name: Delete castra blueprint instances with another path
+  ansible.builtin.uri:
+    url: "{{ authentik_api }}/managed/blueprints/{{ item.pk }}/"
+    method: DELETE
+    headers:
+      Authorization: "Bearer {{ authentik_bootstrap_token }}"
+    status_code: [204]
+  loop: "{{ authentik_blueprints.json.results | rejectattr('path', 'equalto', authentik_blueprint_path) }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.path }})"
+  changed_when: true
+
+# The API only enqueues the apply and returns the state so far, so every retry
+# applies again. That also covers the very first start, where authentik applies
+# its own blueprints (login flows, property mappings) at the same time and ours
+# can fail. The hash makes sure that this version of the file was
+# applied, not the one of an earlier run.
+- name: Apply the castra blueprint (if this fails, see Customization -> Blueprints in the admin interface)
+  ansible.builtin.uri:
+    url: "{{ authentik_api }}/managed/blueprints/{{ pk }}/apply/"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ authentik_bootstrap_token }}"
+  vars:
+    pk: "{{ (authentik_blueprints.json.results | selectattr('path', 'equalto', authentik_blueprint_path) | first).pk }}"
+    current_hash: "{{ lookup('ansible.builtin.template', 'blueprint.yaml.j2') | hash('sha512') }}"
+  register: authentik_blueprint
+  until:
+    - authentik_blueprint.json.status | default('') == 'successful'
+    - authentik_blueprint.json.last_applied_hash == current_hash
+  retries: 30
+  delay: 10
+  changed_when: false
+  no_log: true

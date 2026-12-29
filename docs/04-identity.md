@@ -35,7 +35,7 @@
 ## Persistent Data
 
 - Hetzner Volume `ims-ci-state` mounted at `/mnt/ims-ci-state` on `apps` (role `state_volume`, fstab, `nofail`)
-- StorageClass `local-state` (no provisioner) + static local PV per service, `nodeAffinity` -> `apps`
+- static local PV + PVC per service (`ansible/templates/state-volume.yaml.j2`), no StorageClass needed, `nodeAffinity` -> `apps`
 - PV `Retain` + fixed `claimRef` -> after a rebuild the same directory is bound again
 - users, sessions, changed passwords survive teardown/setup
 
@@ -44,7 +44,7 @@
 - `ansible/files/users.csv`, vault-encrypted, columns `username,name,email,groups,password`
 - groups separated by `;`; existing groups like `authentik Admins` (superuser) can be referenced
 - `lookup('file')` decrypts vault files transparently, parsed with `community.general.from_csv`
-- Ansible renders a blueprint -> Secret `authentik-blueprint-users` -> mounted into the worker, applied automatically
+- Ansible renders a blueprint -> Secret `authentik-blueprints` -> mounted into the worker, applied automatically
   - authentik watches the blueprint directory and re-applies blueprints periodically
 - groups: `state: present`
 - users: `state: created` -> only created if missing
@@ -55,23 +55,27 @@
 
 ## SSO Clients
 
-- one blueprint per client, all in Secret `authentik-blueprints` (`castra-users.yaml`, `castra-jenkins.yaml`, `castra-sonarqube.yaml`)
-- Jenkins: OIDC provider + application, blueprint `castra-jenkins` (see Jenkins chapter)
-- SonarQube: SAML provider + application, blueprint `castra-sonarqube` (see SonarQube chapter)
+- one blueprint `castra` for users, groups and both clients (`castra.yaml` in Secret `authentik-blueprints`), why not several: see Pitfalls
+- Jenkins: OIDC provider + application (see Jenkins chapter)
+- SonarQube: SAML provider + application (see SonarQube chapter)
 
 ## Pitfalls with Blueprints
 
-- found while adding the Jenkins client, all handled in `ansible/roles/authentik/tasks/blueprints.yml`
+- found while adding the Jenkins client, handled in `ansible/roles/authentik/tasks/blueprint.yml` and `templates/blueprint.yaml.j2`
 - discovery of new blueprint files only hourly (schedule `blueprints_discovery`, `5 * * * *`)
   - new key in the mounted Secret -> unapplied for up to an hour, Jenkins login fails meanwhile
-  - fix: playbook triggers the schedule via API (`/tasks/schedules/<id>/send/`), waits until all castra blueprints are applied
+  - fix: playbook triggers the schedule via API (`/tasks/schedules/<id>/send/`), waits until the blueprint is applied
 - instances matched by file path, but instance names are unique
   - renaming the Secret (new mount path) -> new file with the same `metadata.name` can't be registered
   - fix: delete castra instances with a stale path; the objects they created (users, groups) stay
 - discovery applies blueprints in parallel
   - `castra-users` and `castra-jenkins` both touch the groups `ci-admins`/`ci-developers`
   - -> Postgres deadlock in the cache invalidation, blueprint status `error`
-  - fix: re-apply failed blueprints one by one (apply API only enqueues -> wait for `last_applied` to change)
+  - first fix: re-apply failed blueprints one by one
+  - now: a single blueprint -> castra's own ones can't block each other, groups defined only once
+- on an empty database authentik applies its own blueprints (login flows, property mappings) at the same time -> ours can fail
+  - fix: playbook applies the blueprint again until it was successful, and compares the hash of the applied file
+    -> an old "successful" from an earlier run doesn't count
 - OAuth2 provider: `grant_types` defaults to an empty list
   - the admin UI fills it in, a blueprint does not -> every login rejected:
     `invalid_request` "The request is otherwise malformed", server log "Invalid grant_type for provider"

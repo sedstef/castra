@@ -5,9 +5,11 @@ import re
 import urllib.request
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "eval" / "results"
-INFRASTRUCTURE = ROOT / "ansible" / "infrastructure" / "hcluster.yml"
+SETTINGS = ROOT / "ansible" / "group_vars" / "all" / "vars.yml"
 
 
 def get(path):
@@ -24,11 +26,10 @@ def get(path):
 
 
 def infrastructure():
-    """Server types, location and volume size, read from the playbook so they can't diverge."""
-    text = INFRASTRUCTURE.read_text()
-    servers = re.findall(r"^\s*server_type:\s*(\w+)", text, re.M)
-    location = re.search(r"^\s*location:\s*(\w+)", text, re.M)
-    volume = re.search(r"^\s*size:\s*(\d+)", text, re.M)
-    if not (servers and location and volume):
-        raise SystemExit(f"servers, location or volume size not found in {INFRASTRUCTURE}")
-    return {"servers": servers, "location": location[1], "volume_gb": int(volume[1])}
+    """Server types, location and volume size, read from the playbook's settings so they can't diverge."""
+    settings = yaml.safe_load(SETTINGS.read_text())
+    return {
+        "servers": [node["server_type"] for node in settings["cluster_nodes"]],
+        "location": settings["cluster_location"],
+        "volume_gb": settings["state_volume_size"],
+    }

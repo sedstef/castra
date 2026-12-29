@@ -11,8 +11,8 @@
 # stopped, running it again continues with the running benchmark.
 #
 # The VM is in the same Hetzner project as the cluster. Its label
-# castra-role=benchmark keeps delete_site.yml from deleting it and
-# benchmark.py from counting it as part of the cluster.
+# castra-role=benchmark tells it apart from the servers of the cluster
+# (castra-role=cluster), for delete_site.yml and benchmark.py.
 
 - name: Create the benchmark VM or find the running one
   hosts: localhost
@@ -27,6 +27,8 @@
 
     - name: Look up the existing servers
       hetzner.hcloud.server_info:
+        # the cluster and the benchmark VM
+        label_selector: castra-role
       register: benchmark_servers
 
     # checked by benchmark.py as well, but only after the VM is set up
@@ -282,6 +284,8 @@
 
     - name: Look up servers the benchmark left behind
       hetzner.hcloud.server_info:
+        # the cluster and the benchmark VM
+        label_selector: castra-role
       register: benchmark_left
       until: benchmark_left is succeeded
       retries: 20

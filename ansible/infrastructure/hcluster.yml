@@ -23,87 +23,57 @@
     - name: Create the IPv4 primary IP for the control plane
       hetzner.hcloud.primary_ip:
         name: ims-ci-primary-ip
-        location: fsn1
+        location: "{{ cluster_location }}"
         type: ipv4
         # keep the IP across cluster rebuilds so DNS for ims-ci.sedelmaier.at stays valid
         delete_protection: true
         state: present
 
-    - name: Create control plane server
+    - name: Create the servers
       hetzner.hcloud.server:
-        location: fsn1
-        name: controlplane
-        server_type: cpx22 # 2 VCPU, 4GB RAM
+        name: "{{ item.name }}"
+        location: "{{ cluster_location }}"
+        server_type: "{{ item.server_type }}"
         image: ubuntu-26.04
-        ipv4: ims-ci-primary-ip
+        # the control plane gets the reserved IP, all others a new one
+        ipv4: "{{ 'ims-ci-primary-ip' if 'control_planes' in item.groups else omit }}"
         ssh_keys:
           - ims-ci@hetzner
+        # delete_site.yml deletes the servers with this label
+        labels:
+          castra-role: cluster
         state: started
-      register: control_plane
-
-    - name: Add control plane to inventory
-      add_host:
-        name: "{{ control_plane.hcloud_server.ipv4_address }}"
-        groups: control_planes
-        ansible_user: root
-        ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
-
-    - name: Create apps server
-      hetzner.hcloud.server:
-        location: fsn1
-        name: apps
-        server_type: cpx22 # 2 VCPU, 4GB RAM - hosts jenkins-controller + sonarqube
-        image: ubuntu-26.04
-        enable_ipv4: true
-        ssh_keys:
-          - ims-ci@hetzner
-        state: started
-      register: apps_node
+      loop: "{{ cluster_nodes }}"
+      loop_control:
+        label: "{{ item.name }} ({{ item.server_type }})"
+      register: cluster_servers
 
     # A standalone resource, like the primary IP: it isn't deleted with the
     # server (Hetzner auto-detaches volumes when their server is removed),
     # so re-running site.yml just re-attaches the same disk - SonarQube's and
     # Jenkins' data survive a full cluster rebuild without any backup/restore
-    # step. Sized for the toy Java case studies in PLAN.md; bump `size` if
-    # SonarQube's analysis history or Jenkins' build artifacts outgrow it -
-    # growing the volume is cheap and doesn't need recreating it.
-    - name: Create/attach the persistent state Volume on the apps node
+    # step.
+    - name: Create/attach the persistent state Volume
       hetzner.hcloud.volume:
         name: ims-ci-state
-        server: apps
-        size: 10
+        server: "{{ state_node_name }}"
+        size: "{{ state_volume_size }}"
         format: ext4
         delete_protection: true
         state: present
       register: state_volume
 
-    - name: Add apps node to inventory
+    - name: Add the servers to the inventory
       add_host:
-        name: "{{ apps_node.hcloud_server.ipv4_address }}"
-        # state_node: holds the ims-ci-state volume (mounted by role state_volume)
-        groups: [worker_nodes, state_node]
+        name: "{{ item.hcloud_server.ipv4_address }}"
+        groups: "{{ item.item.groups }}"
         ansible_user: root
         ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
+        # only used on the state node (role state_volume)
         state_volume_device: "/dev/disk/by-id/scsi-0HC_Volume_{{ state_volume.hcloud_volume.id }}"
-
-    - name: Create dedicated Jenkins agents server
-      hetzner.hcloud.server:
-        location: fsn1
-        name: agents
-        server_type: cpx12 # 1 VCPU, 2GB RAM - dedicated so dynamic build-agent pods don't compete with jenkins-controller/sonarqube
-        image: ubuntu-26.04
-        enable_ipv4: true
-        ssh_keys:
-          - ims-ci@hetzner
-        state: started
-      register: agents_node
-
-    - name: Add agents node to inventory
-      add_host:
-        name: "{{ agents_node.hcloud_server.ipv4_address }}"
-        groups: worker_nodes
-        ansible_user: root
-        ansible_ssh_private_key_file: ~/.ssh/ims-ci@hetzner
+      loop: "{{ cluster_servers.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
 
     # Without a firewall every port of every node is reachable from the
     # internet - including the MicroK8s registry (NodePort 32000), which
@@ -163,7 +133,7 @@
         name: "{{ item }}"
         firewalls: [ims-ci-firewall]
         state: started
-      loop: [controlplane, apps, agents]
+      loop: "{{ cluster_nodes | map(attribute='name') }}"
 
     - name: Wait for sshd on all nodes
       ansible.builtin.wait_for:
@@ -195,7 +165,4 @@
         label: "{{ item.item }}"
 
   vars:
-    node_ips:
-      - "{{ control_plane.hcloud_server.ipv4_address }}"
-      - "{{ apps_node.hcloud_server.ipv4_address }}"
-      - "{{ agents_node.hcloud_server.ipv4_address }}"
+    node_ips: "{{ cluster_servers.results | map(attribute='hcloud_server.ipv4_address') | list }}"

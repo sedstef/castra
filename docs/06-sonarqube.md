@@ -47,7 +47,7 @@
 ## Authentication via authentik (SAML)
 
 - Community Build has no OIDC, but SAML (no plugin needed)
-- authentik side: blueprint `castra-sonarqube` (role `authentik`)
+- authentik side: blueprint `castra` (role `authentik`)
   - SAML provider: ACS `https://sonarqube.…/oauth2/callback/saml`, POST binding
   - issuer (IdP entity ID): authentik's default, the metadata URL `https://auth.…/application/saml/sonarqube/metadata/`; audience (SP entity ID) `sonarqube`
   - assertion + response signed with the authentik self-signed certificate

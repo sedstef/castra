@@ -5,11 +5,32 @@
 ims_ci_domain: ims-ci.sedelmaier.at
 kubeconfig: ~/.kube/ims-ci@hetzner.yaml
 
+# --- Servers -----------------------------------------------------------------
+# One entry per Hetzner server; the server name is also the Kubernetes node
+# name. groups: the Ansible groups, which decide what a server is used for:
+#   control_planes  Kubernetes control plane, gets the reserved IP (exactly one)
+#   worker_nodes    joins the cluster as a worker
+#   state_node      holds the state volume, runs Jenkins + SonarQube (exactly one)
+#   agent_nodes     runs the build agents
+# To scale the build capacity, add another entry like `agents` and raise
+# jenkins_agent_max_pods. Also read by eval/hetzner.py (no Jinja in here).
+cluster_location: fsn1
+cluster_nodes:
+  # 2 vCPU, 4 GB RAM
+  - {name: controlplane, server_type: cpx22, groups: [control_planes]}
+  # 2 vCPU, 4 GB RAM
+  - {name: apps, server_type: cpx22, groups: [worker_nodes, state_node]}
+  # 1 vCPU, 2 GB RAM; dedicated, so builds don't compete with Jenkins/SonarQube
+  - {name: agents, server_type: cpx12, groups: [worker_nodes, agent_nodes]}
+
+# Size of the ims-ci-state Hetzner Volume in GB. Can be raised at any time,
+# but not lowered.
+state_volume_size: 10
 # Mount point of the ims-ci-state Hetzner Volume on the apps node. Services
 # keep their persistent data in subdirectories, exposed to Kubernetes as
 # local PersistentVolumes pinned to that node.
 state_volume_mount: /mnt/ims-ci-state
-state_node_name: apps
+state_node_name: "{{ (cluster_nodes | selectattr('groups', 'contains', 'state_node') | first).name }}"
 
 # Postgres for authentik and SonarQube (one instance each, on the state
 # volume). uid/gid of the postgres user in the Alpine postgres image.
@@ -60,7 +81,7 @@ jenkins_host: "jenkins.{{ ims_ci_domain }}"
 jenkins_namespace: jenkins
 # controller next to the state volume (JENKINS_HOME); build agents run on the
 # agent nodes, see below
-jenkins_node_name: apps
+jenkins_node_name: "{{ state_node_name }}"
 jenkins_chart_version: "5.14.21"
 # Controller image: built from images/jenkins (Dockerfile pins the official
 # base image, plugins.txt the direct plugins) and pushed to the MicroK8s
@@ -69,7 +90,7 @@ jenkins_image_dir: "{{ playbook_dir }}/../images/jenkins"
 jenkins_image_repository: castra/jenkins
 # uid/gid of the jenkins user in the official image
 jenkins_uid: 1000
-# OIDC client registered in authentik (blueprint castra-jenkins)
+# OIDC client registered in authentik (blueprint castra)
 jenkins_oidc_client_id: jenkins
 # authentik groups and what they may do in Jenkins (JCasC globalMatrix);
 # only members of these groups can open the Jenkins application in authentik
@@ -78,7 +99,7 @@ jenkins_developer_group: ci-developers
 
 # Build agents: one pod per build, deleted afterwards. They run on the nodes
 # listed here (labelled castra/build-agent=true), in their own namespace.
-jenkins_agent_nodes: [agents]
+jenkins_agent_nodes: "{{ cluster_nodes | selectattr('groups', 'contains', 'agent_nodes') | map(attribute='name') | list }}"
 jenkins_agent_namespace: jenkins-agents
 # Same agent version as the chart's default, but with Java 21, which the
 # Petclinix backend is built with. Pinned by digest.
@@ -99,7 +120,7 @@ jenkins_jobs:
 sonarqube_host: "sonarqube.{{ ims_ci_domain }}"
 sonarqube_namespace: sonarqube
 # next to the state volume (database, Elasticsearch indexes)
-sonarqube_node_name: apps
+sonarqube_node_name: "{{ state_node_name }}"
 # SonarSource chart, from its Helm repository (not published as OCI)
 sonarqube_chart_repo: https://SonarSource.github.io/helm-chart-sonarqube
 sonarqube_chart_version: "2026.5.1008"
@@ -109,7 +130,7 @@ sonarqube_image_digest: "sha256:c0f1160bccfa435db4168c2d7df69af3c3ea7bfeb8739561
 # uid of the sonarqube user in the official image
 sonarqube_uid: 1000
 # SAML service provider entity ID (sonar.auth.saml.applicationId), the
-# audience of the SAML provider in authentik (blueprint castra-sonarqube)
+# audience of the SAML provider in authentik (blueprint castra)
 sonarqube_saml_entity_id: sonarqube
 # authentik groups synchronised into SonarQube (created there by Ansible);
 # only members of these groups can open the SonarQube application in authentik
@@ -162,7 +183,7 @@ admin_source_cidrs: ["0.0.0.0/0", "::/0"]
 # location as the cluster.
 benchmark_vm_name: benchmark
 benchmark_vm_type: cpx22
-benchmark_vm_location: fsn1
+benchmark_vm_location: "{{ cluster_location }}"
 # measured runs, after the warm-up
 benchmark_runs: 3
 benchmark_helm_version: v4.3.3

@@ -48,7 +48,7 @@
 
 ## Authentication via authentik (OIDC)
 
-- authentik side: blueprint `castra-jenkins` (role `authentik`)
+- authentik side: blueprint `castra` (role `authentik`)
   - OAuth2/OIDC provider `jenkins`: confidential client, secret from the vault
   - `grant_types: [authorization_code, refresh_token]` (see Pitfalls with Blueprints)
   - RS256 signing with the authentik self-signed certificate, Jenkins verifies via JWKS
@@ -83,7 +83,7 @@
   - Pod Security Standard `restricted` enforced -> Kubernetes refuses privileged/root pods, also ones defined in a pipeline
   - uid 1000, all capabilities dropped, seccomp `RuntimeDefault`, no service account token
   - chart creates the Role for starting pods only in this namespace
-- nodes: label `castra/build-agent=true`, set by Ansible on `jenkins_agent_nodes` -> scaling = more nodes in the list
+- nodes: label `castra/build-agent=true`, set by Ansible on the servers in the group `agent_nodes` -> scaling = more entries in `cluster_nodes`
 - resources: request 0.5 CPU / 1 Gi, limit 1 CPU / 1400 Mi; `agents` node has 1 vCPU / 2 GB
   - Java backend measured locally with these limits (cgroup peak, incl. page cache): compile 395 Mi, tests 738 Mi, whole pipeline with SonarQube scanner 1212 Mi
   - `agents` node: approx. 1290 MB available next to MicroK8s -> fits, but tight; bigger builds (Rust) need a bigger server type

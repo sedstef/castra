@@ -1,5 +1,5 @@
 ---
-# Provisions three Hetzner Cloud hosts (control plane, apps, agents) and joins
+# Provisions the Hetzner Cloud hosts (cluster_nodes in vars.yml) and joins
 # them into a MicroK8s cluster, then deploys the services (authentik, Jenkins,
 # SonarQube).
 
@@ -59,10 +59,6 @@
     - name: Create the ClusterIssuers
       ansible.builtin.include_role:
         name: cluster_issuer
-
-    - name: Create the StorageClass for the state volume
-      ansible.builtin.include_role:
-        name: local_storage
 
     - name: Deploy authentik
       ansible.builtin.include_role:

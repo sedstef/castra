@@ -1,50 +1,17 @@
-# Postgres for authentik. Its data lives on the ims-ci-state volume of the
-# apps node (local PersistentVolume, StorageClass from role local_storage),
-# so users survive a cluster rebuild.
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: authentik-postgres
-spec:
-  capacity:
-    storage: 2Gi
-  accessModes: [ReadWriteOnce]
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: local-state
-  claimRef:
-    namespace: {{ authentik_namespace }}
-    name: authentik-postgres
-  local:
-    path: {{ state_volume_mount }}/authentik-postgres
-  nodeAffinity:
-    required:
-      nodeSelectorTerms:
-        - matchExpressions:
-            - key: kubernetes.io/hostname
-              operator: In
-              values: [{{ state_node_name }}]
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: authentik-postgres
-  namespace: {{ authentik_namespace }}
-spec:
-  storageClassName: local-state
-  volumeName: authentik-postgres
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 2Gi
----
+# Postgres for one service (authentik, SonarQube). Its data lives on the state
+# volume (state-volume.yaml.j2, claim <postgres_db>-postgres).
+#
+#   postgres_db               database and user name, prefix of all names
+#   postgres_namespace        namespace of the service
+#   postgres_password_secret  Secret with the password: {name: ..., key: ...}
 apiVersion: v1
 kind: Service
 metadata:
-  name: authentik-postgres
-  namespace: {{ authentik_namespace }}
+  name: {{ postgres_db }}-postgres
+  namespace: {{ postgres_namespace }}
 spec:
   selector:
-    app.kubernetes.io/name: authentik-postgres
+    app.kubernetes.io/name: {{ postgres_db }}-postgres
   ports:
     - name: postgres
       port: 5432
@@ -53,18 +20,18 @@ spec:
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: authentik-postgres
-  namespace: {{ authentik_namespace }}
+  name: {{ postgres_db }}-postgres
+  namespace: {{ postgres_namespace }}
 spec:
-  serviceName: authentik-postgres
+  serviceName: {{ postgres_db }}-postgres
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: authentik-postgres
+      app.kubernetes.io/name: {{ postgres_db }}-postgres
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: authentik-postgres
+        app.kubernetes.io/name: {{ postgres_db }}-postgres
     spec:
       # Start directly as the image's postgres user instead of root. As root,
       # the entrypoint drops privileges with gosu, which hangs at 100% CPU on
@@ -84,14 +51,14 @@ spec:
           image: {{ postgres_image }}
           env:
             - name: POSTGRES_DB
-              value: authentik
+              value: {{ postgres_db }}
             - name: POSTGRES_USER
-              value: authentik
+              value: {{ postgres_db }}
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: authentik-config
-                  key: AUTHENTIK_POSTGRESQL__PASSWORD
+                  name: {{ postgres_password_secret.name }}
+                  key: {{ postgres_password_secret.key }}
             # Postgres 18 images default to a major-version specific PGDATA;
             # set it explicitly so the mount below always matches.
             - name: PGDATA
@@ -101,7 +68,7 @@ spec:
               containerPort: 5432
           readinessProbe:
             exec:
-              command: [pg_isready, -U, authentik, -d, authentik]
+              command: [pg_isready, -U, {{ postgres_db }}, -d, {{ postgres_db }}]
             periodSeconds: 10
           resources:
             requests:
@@ -115,4 +82,4 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: authentik-postgres
+            claimName: {{ postgres_db }}-postgres

@@ -63,8 +63,8 @@
     template: config-secret.yaml.j2
   no_log: true
 
-- name: Create the blueprints secret
-  # A Secret, not a ConfigMap: the blueprints contain passwords and the OIDC
+- name: Create the blueprint secret
+  # A Secret, not a ConfigMap: the blueprint contains passwords and the OIDC
   # client secrets. Mounted into the worker (values.yaml.j2), which picks up
   # changes on its own.
   kubernetes.core.k8s:
@@ -78,10 +78,17 @@
       type: Opaque
       stringData:
         # only keys ending in .yaml are discovered by authentik
-        castra-users.yaml: "{{ lookup('ansible.builtin.template', 'blueprint-users.yaml.j2') }}"
-        castra-jenkins.yaml: "{{ lookup('ansible.builtin.template', 'blueprint-jenkins.yaml.j2') }}"
-        castra-sonarqube.yaml: "{{ lookup('ansible.builtin.template', 'blueprint-sonarqube.yaml.j2') }}"
+        castra.yaml: "{{ lookup('ansible.builtin.template', 'blueprint.yaml.j2') }}"
   no_log: true
+
+- name: Create the database volume
+  kubernetes.core.k8s:
+    state: present
+    template: state-volume.yaml.j2
+  vars:
+    volume_name: authentik-postgres
+    volume_namespace: "{{ authentik_namespace }}"
+    volume_size: 2Gi
 
 - name: Deploy Postgres for authentik
   kubernetes.core.k8s:
@@ -89,6 +96,10 @@
     template: postgres.yaml.j2
     wait: true
     wait_timeout: 300
+  vars:
+    postgres_db: authentik
+    postgres_namespace: "{{ authentik_namespace }}"
+    postgres_password_secret: {name: authentik-config, key: AUTHENTIK_POSTGRESQL__PASSWORD}
 
 - name: Deploy authentik
   kubernetes.core.helm:
@@ -123,6 +134,5 @@
   retries: 30
   delay: 10
 
-# discovery, stale instances, parallel-apply deadlocks: see blueprints.yml
-- name: Apply the castra blueprints
-  ansible.builtin.include_tasks: blueprints.yml
+- name: Apply the castra blueprint
+  ansible.builtin.include_tasks: blueprint.yml
