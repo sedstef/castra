@@ -1,10 +1,29 @@
 ---
+# From the official GitHub repositories instead of Ansible Galaxy, pinned to
+# the commit of a release: the same code on every computer (also on the VM of
+# benchmark.yml), and no dependency on Galaxy being up. To update, take the
+# commit of a newer tag: git ls-remote --tags <name> '<version>*'
+# (of two lines, the one ending in ^{}).
 collections:
-  # >=7.0.0 vendors its own hcloud SDK, avoiding version skew with a
+  # 7.0.1. >=7.0.0 vendors its own hcloud SDK, avoiding version skew with a
   # separately pip-installed hcloud package (older releases relied on that
   # package and broke once it moved from `datacenter` to `location`).
-  - name: hetzner.hcloud
-    version: ">=7.0.0"
-  - name: kubernetes.core
-  - name: community.general
-  - name: ansible.posix
+  - name: https://github.com/ansible-collections/hetzner.hcloud.git
+    type: git
+    version: c7d4d3a3e4b4437e7ba8cf1c6dc0f690e57087b8
+  # 6.5.0
+  - name: https://github.com/ansible-collections/kubernetes.core.git
+    type: git
+    version: 0f472b53e2ee73e11b5f9067ab0826d76183c157
+  # 13.4.0
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: 049524674b13ad9782849c427266935c8ec61954
+  # 1.1.5, needed by community.general; listed, or it would come from Galaxy
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 5f70dd8678885157cb186e8b64382a30cab3e12f
+  # 2.1.0
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: e54b8bf68f583f2324861a8cb113d4f1bb20f3de

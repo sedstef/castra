@@ -194,6 +194,7 @@
         mode: "0600"
       loop: [ims-ci@hetzner, ims-ci@hetzner.pub]
 
+    # pinned commits from GitHub, see requirements.yml
     - name: Install the Ansible collections
       ansible.builtin.command: ansible-galaxy collection install -r /root/castra/ansible/requirements.yml
       environment: {LANG: C.UTF-8}
