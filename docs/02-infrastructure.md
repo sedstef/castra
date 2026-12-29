@@ -21,7 +21,6 @@
 - Ubuntu 26.04 on all nodes
 - dedicated `agents` node -> builds don't compete with controller/SonarQube for RAM
 - scaling: more agent nodes (TODO: how, see goals in introduction)
-- TODO: revisit `agents` size once CodeQL/Joern agents exist
 
 ## Persistent Resources
 
