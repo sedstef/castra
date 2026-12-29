@@ -1,0 +1,236 @@
+[WARNING]: No inventory was parsed, only implicit localhost is available
+[WARNING]: provided hosts list is empty, only localhost is available. Note that the implicit localhost does not match 'all'
+
+PLAY [Save the state] **********************************************************
+
+TASK [Load Hetzner API token from .env] ****************************************
+Tuesday 29 December 2026  10:45:46 +0000 (0:00:00.031)       0:00:00.031 ****** 
+ok: [localhost]
+
+TASK [Look up the apps server, which holds the state volume] *******************
+Tuesday 29 December 2026  10:45:46 +0000 (0:00:00.061)       0:00:00.093 ****** 
+ok: [localhost]
+
+TASK [Add the apps server to the inventory] ************************************
+Tuesday 29 December 2026  10:45:47 +0000 (0:00:01.208)       0:00:01.302 ****** 
+changed: [localhost]
+
+TASK [Save TLS certificates] ***************************************************
+Tuesday 29 December 2026  10:45:47 +0000 (0:00:00.063)       0:00:01.365 ****** 
+included: tls_state for localhost
+
+TASK [tls_state : Wait for the certificates to be issued] **********************
+Tuesday 29 December 2026  10:45:47 +0000 (0:00:00.072)       0:00:01.438 ****** 
+skipping: [localhost] => (item=authentik/authentik-tls) 
+skipping: [localhost] => (item=jenkins/jenkins-tls) 
+skipping: [localhost] => (item=sonarqube/sonarqube-tls) 
+skipping: [localhost]
+
+TASK [tls_state : Look up the certificates] ************************************
+Tuesday 29 December 2026  10:45:47 +0000 (0:00:00.061)       0:00:01.500 ****** 
+ok: [localhost] => (item=authentik/authentik-tls)
+ok: [localhost] => (item=jenkins/jenkins-tls)
+ok: [localhost] => (item=sonarqube/sonarqube-tls)
+
+TASK [tls_state : Look up the TLS secrets] *************************************
+Tuesday 29 December 2026  10:45:50 +0000 (0:00:03.220)       0:00:04.720 ****** 
+ok: [localhost] => (item=(censored due to no_log))
+ok: [localhost] => (item=(censored due to no_log))
+ok: [localhost] => (item=(censored due to no_log))
+ok: [localhost] => (item=(censored due to no_log))
+
+TASK [tls_state : Save the TLS secrets to the state volume] ********************
+Tuesday 29 December 2026  10:45:54 +0000 (0:00:03.996)       0:00:08.716 ****** 
+[WARNING]: Host 'localhost' is using the discovered Python interpreter at '/usr/bin/python3.14', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.20/reference_appendices/interpreter_discovery.html for more information.
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+
+TASK [Back up the state volume] ************************************************
+Tuesday 29 December 2026  10:45:58 +0000 (0:00:03.246)       0:00:11.963 ****** 
+included: backup for localhost
+
+TASK [backup : Stop the services] **********************************************
+Tuesday 29 December 2026  10:45:58 +0000 (0:00:00.088)       0:00:12.051 ****** 
+included: /root/castra/ansible/roles/backup/tasks/scale.yml for localhost
+
+TASK [backup : Look up the services] *******************************************
+Tuesday 29 December 2026  10:45:58 +0000 (0:00:00.064)       0:00:12.116 ****** 
+ok: [localhost] => (item=jenkins/jenkins)
+ok: [localhost] => (item=sonarqube/sonarqube-sonarqube)
+ok: [localhost] => (item=authentik/authentik-server)
+ok: [localhost] => (item=authentik/authentik-worker)
+ok: [localhost] => (item=sonarqube/sonarqube-postgres)
+ok: [localhost] => (item=authentik/authentik-postgres)
+
+TASK [backup : Scale the services to 0] ****************************************
+Tuesday 29 December 2026  10:46:04 +0000 (0:00:05.974)       0:00:18.090 ****** 
+changed: [localhost] => (item=jenkins/jenkins)
+changed: [localhost] => (item=sonarqube/sonarqube-sonarqube)
+changed: [localhost] => (item=authentik/authentik-server)
+changed: [localhost] => (item=authentik/authentik-worker)
+changed: [localhost] => (item=sonarqube/sonarqube-postgres)
+changed: [localhost] => (item=authentik/authentik-postgres)
+
+TASK [backup : Run the backup job] *********************************************
+Tuesday 29 December 2026  10:46:41 +0000 (0:00:36.810)       0:00:54.901 ****** 
+included: /root/castra/ansible/roles/backup/tasks/job.yml for localhost
+
+TASK [backup : Check that the backup credentials are configured] ***************
+Tuesday 29 December 2026  10:46:41 +0000 (0:00:00.074)       0:00:54.976 ****** 
+ok: [localhost]
+
+TASK [backup : Create the backup namespace] ************************************
+Tuesday 29 December 2026  10:46:41 +0000 (0:00:00.051)       0:00:55.027 ****** 
+ok: [localhost]
+
+TASK [backup : Create the backup credentials] **********************************
+Tuesday 29 December 2026  10:46:42 +0000 (0:00:01.197)       0:00:56.225 ****** 
+changed: [localhost]
+
+TASK [backup : Create the backup scripts] **************************************
+Tuesday 29 December 2026  10:46:43 +0000 (0:00:01.054)       0:00:57.279 ****** 
+changed: [localhost]
+
+TASK [backup : Remove the previous job] ****************************************
+Tuesday 29 December 2026  10:46:44 +0000 (0:00:01.144)       0:00:58.423 ****** 
+ok: [localhost]
+
+TASK [backup : Start the job] **************************************************
+Tuesday 29 December 2026  10:46:45 +0000 (0:00:01.051)       0:00:59.474 ****** 
+[WARNING]: Deprecation warnings can be disabled by setting `deprecation_warnings=False` in ansible.cfg.
+[DEPRECATION WARNING]: Direct access to the `environment` attribute is deprecated. This feature will be removed from ansible-core version 2.23. Consider using `copy_with_new_env` or passing `overrides` to `template`.
+changed: [localhost]
+
+TASK [backup : Wait for the job to finish] *************************************
+Tuesday 29 December 2026  10:46:46 +0000 (0:00:01.195)       0:01:00.670 ****** 
+FAILED - RETRYING: [localhost]: Wait for the job to finish (360 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (359 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (358 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (357 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (356 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (355 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (354 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (353 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (352 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (351 retries left).
+FAILED - RETRYING: [localhost]: Wait for the job to finish (350 retries left).
+ok: [localhost]
+
+TASK [backup : Find the job's pod] *********************************************
+Tuesday 29 December 2026  10:48:48 +0000 (0:02:02.136)       0:03:02.807 ****** 
+ok: [localhost]
+
+TASK [backup : Read the job's logs] ********************************************
+Tuesday 29 December 2026  10:48:50 +0000 (0:00:01.045)       0:03:03.852 ****** 
+ok: [localhost] => (item=restic)
+
+TASK [backup : Show the job's logs] ********************************************
+Tuesday 29 December 2026  10:48:51 +0000 (0:00:01.725)       0:03:05.577 ****** 
+ok: [localhost] => (item=restic) => {
+    "msg": [
+        "using parent snapshot f96a34df",
+        "",
+        "Files:           1 new,   292 changed,  5591 unmodified",
+        "Dirs:            0 new,    88 changed,    70 unmodified",
+        "Added to the repository: 11.779 MiB (2.315 MiB stored)",
+        "",
+        "processed 5884 files, 683.990 MiB in 0:29",
+        "snapshot 4ae0c421 saved",
+        "Applying Policy: keep 5 latest snapshots",
+        "keep 4 snapshots:",
+        "ID        Time                 Host        Tags        Reasons        Paths   Size",
+        "-----------------------------------------------------------------------------------------",
+        "438cbc60  2026-12-29 09:28:54  castra                  last snapshot  /state  683.775 MiB",
+        "caa7bbcb  2026-12-29 10:08:33  castra                  last snapshot  /state  683.870 MiB",
+        "f96a34df  2026-12-29 10:23:26  castra                  last snapshot  /state  683.940 MiB",
+        "4ae0c421  2026-12-29 10:47:14  castra                  last snapshot  /state  683.990 MiB",
+        "-----------------------------------------------------------------------------------------",
+        "Timestamps shown in UTC",
+        "4 snapshots",
+        "",
+        "using temporary cache in /cache/restic-check-cache-3199364591",
+        "create exclusive lock for repository",
+        "load indexes",
+        "check all packs",
+        "check snapshots, trees and blobs",
+        "[0:02] 100.00%  4 / 4 snapshots",
+        "no errors were found",
+        "ID        Time                 Host        Tags        Paths   Size",
+        "--------------------------------------------------------------------------",
+        "438cbc60  2026-12-29 09:28:54  castra                  /state  683.775 MiB",
+        "caa7bbcb  2026-12-29 10:08:33  castra                  /state  683.870 MiB",
+        "f96a34df  2026-12-29 10:23:26  castra                  /state  683.940 MiB",
+        "4ae0c421  2026-12-29 10:47:14  castra                  /state  683.990 MiB",
+        "--------------------------------------------------------------------------",
+        "Timestamps shown in UTC",
+        "4 snapshots",
+        ""
+    ]
+}
+
+TASK [backup : Fail if the job failed] *****************************************
+Tuesday 29 December 2026  10:48:51 +0000 (0:00:00.052)       0:03:05.630 ****** 
+ok: [localhost]
+
+TASK [backup : Remove the backup credentials from the cluster] *****************
+Tuesday 29 December 2026  10:48:51 +0000 (0:00:00.045)       0:03:05.676 ****** 
+changed: [localhost]
+
+TASK [backup : Start the services again] ***************************************
+Tuesday 29 December 2026  10:48:52 +0000 (0:00:01.016)       0:03:06.692 ****** 
+skipping: [localhost]
+
+PLAY [Delete all Hetzner Cloud servers] ****************************************
+
+TASK [Load Hetzner API token from .env] ****************************************
+Tuesday 29 December 2026  10:48:52 +0000 (0:00:00.046)       0:03:06.739 ****** 
+ok: [localhost]
+
+TASK [Fetch all servers from Hetzner Cloud] ************************************
+Tuesday 29 December 2026  10:48:52 +0000 (0:00:00.051)       0:03:06.790 ****** 
+ok: [localhost]
+
+TASK [Delete all servers] ******************************************************
+Tuesday 29 December 2026  10:48:53 +0000 (0:00:00.817)       0:03:07.607 ****** 
+changed: [localhost] => (item={'id': 183553412, 'name': 'controlplane', 'created': '2026-12-29T10:33:34+00:00', 'ipv4_address': '2.28.104.18', 'ipv6': '2a01:4f8:c01e:e9f::/64', 'private_networks': [], 'private_networks_info': [], 'image': 'ubuntu-26.04', 'server_type': 'cpx22', 'location': 'fsn1', 'placement_group': None, 'rescue_enabled': False, 'backup_window': None, 'labels': {}, 'status': 'running', 'delete_protection': False, 'rebuild_protection': False})
+changed: [localhost] => (item={'id': 183553421, 'name': 'apps', 'created': '2026-12-29T10:33:43+00:00', 'ipv4_address': '2.31.16.111', 'ipv6': '2a01:4f8:c01e:20af::/64', 'private_networks': [], 'private_networks_info': [], 'image': 'ubuntu-26.04', 'server_type': 'cpx22', 'location': 'fsn1', 'placement_group': None, 'rescue_enabled': False, 'backup_window': None, 'labels': {}, 'status': 'running', 'delete_protection': False, 'rebuild_protection': False})
+changed: [localhost] => (item={'id': 183553473, 'name': 'agents', 'created': '2026-12-29T10:34:14+00:00', 'ipv4_address': '2.31.243.228', 'ipv6': '2a01:4f8:c012:d027::/64', 'private_networks': [], 'private_networks_info': [], 'image': 'ubuntu-26.04', 'server_type': 'cpx12', 'location': 'fsn1', 'placement_group': None, 'rescue_enabled': False, 'backup_window': None, 'labels': {}, 'status': 'running', 'delete_protection': False, 'rebuild_protection': False})
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=27   changed=7    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+
+
+TASKS RECAP ********************************************************************
+Tuesday 29 December 2026  10:49:40 +0000 (0:00:46.296)       0:03:53.904 ****** 
+=============================================================================== 
+Load Hetzner API token from .env ---------------------------------------- 0.06s
+Look up the apps server, which holds the state volume ------------------- 1.21s
+Add the apps server to the inventory ------------------------------------ 0.06s
+Save TLS certificates --------------------------------------------------- 0.07s
+tls_state : Wait for the certificates to be issued ---------------------- 0.06s
+tls_state : Look up the certificates ------------------------------------ 3.22s
+tls_state : Look up the TLS secrets ------------------------------------- 4.00s
+tls_state : Save the TLS secrets to the state volume -------------------- 3.25s
+Back up the state volume ------------------------------------------------ 0.09s
+backup : Stop the services ---------------------------------------------- 0.06s
+backup : Look up the services ------------------------------------------- 5.97s
+backup : Scale the services to 0 --------------------------------------- 36.81s
+backup : Run the backup job --------------------------------------------- 0.08s
+backup : Check that the backup credentials are configured --------------- 0.05s
+backup : Create the backup namespace ------------------------------------ 1.20s
+backup : Create the backup credentials ---------------------------------- 1.05s
+backup : Create the backup scripts -------------------------------------- 1.14s
+backup : Remove the previous job ---------------------------------------- 1.05s
+backup : Start the job -------------------------------------------------- 1.20s
+backup : Wait for the job to finish ----------------------------------- 122.14s
+backup : Find the job's pod --------------------------------------------- 1.05s
+backup : Read the job's logs -------------------------------------------- 1.73s
+backup : Show the job's logs -------------------------------------------- 0.05s
+backup : Fail if the job failed ----------------------------------------- 0.05s
+backup : Remove the backup credentials from the cluster ----------------- 1.02s
+backup : Start the services again --------------------------------------- 0.05s
+Load Hetzner API token from .env ---------------------------------------- 0.05s
+Fetch all servers from Hetzner Cloud ------------------------------------ 0.82s
+Delete all servers ----------------------------------------------------- 46.30s

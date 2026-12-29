@@ -1,0 +1,807 @@
+[WARNING]: No inventory was parsed, only implicit localhost is available
+[WARNING]: provided hosts list is empty, only localhost is available. Note that the implicit localhost does not match 'all'
+
+PLAY [Provision Hetzner Cloud hosts] *******************************************
+
+TASK [Load Hetzner API token from .env] ****************************************
+Tuesday 29 December 2026  10:49:40 +0000 (0:00:00.027)       0:00:00.027 ****** 
+ok: [localhost]
+
+TASK [Register local SSH key on Hetzner Cloud] *********************************
+Tuesday 29 December 2026  10:49:41 +0000 (0:00:00.073)       0:00:00.101 ****** 
+ok: [localhost]
+
+TASK [Create the IPv4 primary IP for the control plane] ************************
+Tuesday 29 December 2026  10:49:42 +0000 (0:00:01.216)       0:00:01.317 ****** 
+ok: [localhost]
+
+TASK [Create control plane server] *********************************************
+Tuesday 29 December 2026  10:49:43 +0000 (0:00:01.176)       0:00:02.494 ****** 
+changed: [localhost]
+
+TASK [Add control plane to inventory] ******************************************
+Tuesday 29 December 2026  10:50:17 +0000 (0:00:33.616)       0:00:36.111 ****** 
+changed: [localhost]
+
+TASK [Create apps server] ******************************************************
+Tuesday 29 December 2026  10:50:17 +0000 (0:00:00.062)       0:00:36.174 ****** 
+changed: [localhost]
+
+TASK [Create/attach the persistent state Volume on the apps node] **************
+Tuesday 29 December 2026  10:50:29 +0000 (0:00:12.216)       0:00:48.390 ****** 
+changed: [localhost]
+
+TASK [Add apps node to inventory] **********************************************
+Tuesday 29 December 2026  10:50:47 +0000 (0:00:17.706)       0:01:06.097 ****** 
+changed: [localhost]
+
+TASK [Create dedicated Jenkins agents server] **********************************
+Tuesday 29 December 2026  10:50:47 +0000 (0:00:00.067)       0:01:06.165 ****** 
+changed: [localhost]
+
+TASK [Add agents node to inventory] ********************************************
+Tuesday 29 December 2026  10:51:01 +0000 (0:00:14.241)       0:01:20.406 ****** 
+changed: [localhost]
+
+TASK [Create/update the cluster firewall] **************************************
+Tuesday 29 December 2026  10:51:01 +0000 (0:00:00.049)       0:01:20.456 ****** 
+ok: [localhost]
+
+TASK [Apply the firewall to all nodes] *****************************************
+Tuesday 29 December 2026  10:51:02 +0000 (0:00:01.247)       0:01:21.703 ****** 
+changed: [localhost] => (item=controlplane)
+changed: [localhost] => (item=apps)
+changed: [localhost] => (item=agents)
+
+TASK [Wait for sshd on all nodes] **********************************************
+Tuesday 29 December 2026  10:51:23 +0000 (0:00:21.035)       0:01:42.738 ****** 
+ok: [localhost] => (item=2.28.104.18)
+ok: [localhost] => (item=2.31.16.111)
+ok: [localhost] => (item=2.31.243.228)
+
+TASK [Scan node host keys] *****************************************************
+Tuesday 29 December 2026  10:51:25 +0000 (0:00:01.611)       0:01:44.350 ****** 
+ok: [localhost] => (item=2.28.104.18)
+ok: [localhost] => (item=2.31.16.111)
+ok: [localhost] => (item=2.31.243.228)
+
+TASK [Add node host keys to known_hosts] ***************************************
+Tuesday 29 December 2026  10:51:27 +0000 (0:00:01.845)       0:01:46.196 ****** 
+changed: [localhost] => (item=2.28.104.18)
+changed: [localhost] => (item=2.31.16.111)
+changed: [localhost] => (item=2.31.243.228)
+
+PLAY [Configure the control plane] *********************************************
+
+TASK [Gathering Facts] *********************************************************
+Tuesday 29 December 2026  10:51:28 +0000 (0:00:01.572)       0:01:47.768 ****** 
+[WARNING]: Host '2.28.104.18' is using the discovered Python interpreter at '/usr/bin/python3.14', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.20/reference_appendices/interpreter_discovery.html for more information.
+ok: [2.28.104.18]
+
+TASK [node_hardening : Disable SSH password logins] ****************************
+Tuesday 29 December 2026  10:51:32 +0000 (0:00:03.627)       0:01:51.395 ****** 
+changed: [2.28.104.18]
+
+TASK [node_hardening : Check the SSH configuration] ****************************
+Tuesday 29 December 2026  10:51:33 +0000 (0:00:01.452)       0:01:52.848 ****** 
+ok: [2.28.104.18]
+
+TASK [node_hardening : Reload sshd] ********************************************
+Tuesday 29 December 2026  10:51:34 +0000 (0:00:00.673)       0:01:53.522 ****** 
+changed: [2.28.104.18]
+
+TASK [microk8s : Ensure snapd is installed] ************************************
+Tuesday 29 December 2026  10:51:35 +0000 (0:00:01.448)       0:01:54.970 ****** 
+ok: [2.28.104.18]
+
+TASK [microk8s : Wait for snapd to finish its initial seeding] *****************
+Tuesday 29 December 2026  10:51:46 +0000 (0:00:10.276)       0:02:05.247 ****** 
+ok: [2.28.104.18]
+
+TASK [microk8s : Install microk8s] *********************************************
+Tuesday 29 December 2026  10:51:47 +0000 (0:00:01.462)       0:02:06.710 ****** 
+changed: [2.28.104.18]
+
+TASK [microk8s : Wait for microk8s to be ready] ********************************
+Tuesday 29 December 2026  10:52:33 +0000 (0:00:45.937)       0:02:52.647 ****** 
+ok: [2.28.104.18]
+
+TASK [microk8s : Keep SNAP_* env vars across microk8s's internal sudo re-exec] ***
+Tuesday 29 December 2026  10:52:59 +0000 (0:00:25.725)       0:03:18.373 ****** 
+changed: [2.28.104.18]
+
+TASK [controlplane : Check whether RBAC is enforced] ***************************
+Tuesday 29 December 2026  10:53:00 +0000 (0:00:01.264)       0:03:19.638 ****** 
+ok: [2.28.104.18]
+
+TASK [controlplane : Enforce RBAC] *********************************************
+Tuesday 29 December 2026  10:53:01 +0000 (0:00:00.697)       0:03:20.335 ****** 
+changed: [2.28.104.18]
+
+TASK [controlplane : Wait for the API server after the restart] ****************
+Tuesday 29 December 2026  10:53:07 +0000 (0:00:06.088)       0:03:26.424 ****** 
+ok: [2.28.104.18]
+
+TASK [controlplane : Enable required microk8s addons] **************************
+Tuesday 29 December 2026  10:53:09 +0000 (0:00:02.042)       0:03:28.467 ****** 
+ok: [2.28.104.18] => (item=dns)
+changed: [2.28.104.18] => (item=ingress)
+ok: [2.28.104.18] => (item=cert-manager)
+changed: [2.28.104.18] => (item=registry)
+
+TASK [controlplane : include_tasks] ********************************************
+Tuesday 29 December 2026  10:54:44 +0000 (0:01:35.232)       0:05:03.699 ****** 
+included: /root/castra/ansible/roles/controlplane/tasks/microk8s_token.yml for 2.28.104.18
+
+TASK [controlplane : Create microk8s join token for the worker node] ***********
+Tuesday 29 December 2026  10:54:44 +0000 (0:00:00.049)       0:05:03.749 ****** 
+ok: [2.28.104.18]
+
+TASK [controlplane : Store join token on a dummy host for the worker play] *****
+Tuesday 29 December 2026  10:54:46 +0000 (0:00:01.370)       0:05:05.120 ****** 
+changed: [2.28.104.18]
+
+TASK [controlplane : Create local kubeconfig on the control plane] *************
+Tuesday 29 December 2026  10:54:46 +0000 (0:00:00.058)       0:05:05.179 ****** 
+changed: [2.28.104.18]
+
+TASK [controlplane : Fetch kubeconfig to the ansible controller] ***************
+Tuesday 29 December 2026  10:54:47 +0000 (0:00:00.908)       0:05:06.088 ****** 
+changed: [2.28.104.18]
+
+PLAY [Join the worker nodes] ***************************************************
+
+TASK [Gathering Facts] *********************************************************
+Tuesday 29 December 2026  10:54:47 +0000 (0:00:00.719)       0:05:06.807 ****** 
+[WARNING]: Host '2.31.243.228' is using the discovered Python interpreter at '/usr/bin/python3.14', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.20/reference_appendices/interpreter_discovery.html for more information.
+ok: [2.31.243.228]
+[WARNING]: Host '2.31.16.111' is using the discovered Python interpreter at '/usr/bin/python3.14', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.20/reference_appendices/interpreter_discovery.html for more information.
+ok: [2.31.16.111]
+
+TASK [node_hardening : Disable SSH password logins] ****************************
+Tuesday 29 December 2026  10:54:49 +0000 (0:00:02.023)       0:05:08.831 ****** 
+changed: [2.31.16.111]
+changed: [2.31.243.228]
+
+TASK [node_hardening : Check the SSH configuration] ****************************
+Tuesday 29 December 2026  10:54:50 +0000 (0:00:00.756)       0:05:09.587 ****** 
+ok: [2.31.16.111]
+ok: [2.31.243.228]
+
+TASK [node_hardening : Reload sshd] ********************************************
+Tuesday 29 December 2026  10:54:50 +0000 (0:00:00.446)       0:05:10.034 ****** 
+changed: [2.31.16.111]
+changed: [2.31.243.228]
+
+TASK [microk8s : Ensure snapd is installed] ************************************
+Tuesday 29 December 2026  10:54:51 +0000 (0:00:00.620)       0:05:10.655 ****** 
+ok: [2.31.16.111]
+ok: [2.31.243.228]
+
+TASK [microk8s : Wait for snapd to finish its initial seeding] *****************
+Tuesday 29 December 2026  10:54:57 +0000 (0:00:05.908)       0:05:16.564 ****** 
+ok: [2.31.16.111]
+ok: [2.31.243.228]
+
+TASK [microk8s : Install microk8s] *********************************************
+Tuesday 29 December 2026  10:54:58 +0000 (0:00:00.769)       0:05:17.334 ****** 
+changed: [2.31.16.111]
+changed: [2.31.243.228]
+
+TASK [microk8s : Wait for microk8s to be ready] ********************************
+Tuesday 29 December 2026  10:55:36 +0000 (0:00:37.851)       0:05:55.186 ****** 
+ok: [2.31.16.111]
+ok: [2.31.243.228]
+
+TASK [microk8s : Keep SNAP_* env vars across microk8s's internal sudo re-exec] ***
+Tuesday 29 December 2026  10:56:04 +0000 (0:00:28.148)       0:06:23.335 ****** 
+changed: [2.31.16.111]
+changed: [2.31.243.228]
+
+TASK [worker : Join microk8s cluster] ******************************************
+Tuesday 29 December 2026  10:56:05 +0000 (0:00:01.276)       0:06:24.611 ****** 
+changed: [2.31.16.111]
+changed: [2.31.243.228]
+
+PLAY [Mount the persistent state volume] ***************************************
+
+TASK [Gathering Facts] *********************************************************
+Tuesday 29 December 2026  10:56:52 +0000 (0:00:47.207)       0:07:11.818 ****** 
+ok: [2.31.16.111]
+
+TASK [state_volume : Mount the persistent state volume] ************************
+Tuesday 29 December 2026  10:56:54 +0000 (0:00:01.266)       0:07:13.085 ****** 
+[WARNING]: Deprecation warnings can be disabled by setting `deprecation_warnings=False` in ansible.cfg.
+[DEPRECATION WARNING]: Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated. This feature will be removed from ansible-core version 2.24. Use ansible.module_utils.common.text.converters instead.
+[DEPRECATION WARNING]: Importing 'to_native' from 'ansible.module_utils._text' is deprecated. This feature will be removed from ansible-core version 2.24. Use ansible.module_utils.common.text.converters instead.
+[DEPRECATION WARNING]: Passing `warnings` to `exit_json` or `fail_json` is deprecated. This feature will be removed from ansible-core version 2.23. Use `AnsibleModule.warn` instead.
+changed: [2.31.16.111]
+
+TASK [state_volume : Create the service data directories on the state volume] ***
+Tuesday 29 December 2026  10:56:54 +0000 (0:00:00.726)       0:07:13.811 ****** 
+ok: [2.31.16.111] => (item=authentik-postgres)
+changed: [2.31.16.111] => (item=jenkins-home)
+ok: [2.31.16.111] => (item=sonarqube-postgres)
+changed: [2.31.16.111] => (item=sonarqube-data)
+changed: [2.31.16.111] => (item=sonarqube-data/data)
+changed: [2.31.16.111] => (item=sonarqube-data/extensions)
+changed: [2.31.16.111] => (item=sonarqube-data/logs)
+changed: [2.31.16.111] => (item=sonarqube-data/temp)
+ok: [2.31.16.111] => (item=tls)
+
+PLAY [Prepare the SonarQube node] **********************************************
+
+TASK [Gathering Facts] *********************************************************
+Tuesday 29 December 2026  10:56:58 +0000 (0:00:03.784)       0:07:17.596 ****** 
+ok: [2.31.16.111]
+
+TASK [sonarqube_node : Set the kernel parameters for Elasticsearch] ************
+Tuesday 29 December 2026  10:57:01 +0000 (0:00:03.164)       0:07:20.761 ****** 
+changed: [2.31.16.111] => (item=vm.max_map_count)
+changed: [2.31.16.111] => (item=fs.file-max)
+
+PLAY [Deploy the cluster services] *********************************************
+
+TASK [Create the namespaces with Pod Security and network policies] ************
+Tuesday 29 December 2026  10:57:02 +0000 (0:00:01.041)       0:07:21.802 ****** 
+included: hardening for localhost
+
+TASK [hardening : Create the namespaces with their Pod Security level] *********
+Tuesday 29 December 2026  10:57:02 +0000 (0:00:00.068)       0:07:21.871 ****** 
+changed: [localhost] => (item=authentik: restricted)
+changed: [localhost] => (item=jenkins: restricted)
+changed: [localhost] => (item=jenkins-agents: restricted)
+changed: [localhost] => (item=sonarqube: restricted)
+changed: [localhost] => (item=backup: privileged)
+
+TASK [hardening : Give pods no Kubernetes API token by default] ****************
+Tuesday 29 December 2026  10:57:08 +0000 (0:00:05.452)       0:07:27.324 ****** 
+changed: [localhost] => (item=authentik)
+changed: [localhost] => (item=jenkins)
+changed: [localhost] => (item=jenkins-agents)
+changed: [localhost] => (item=sonarqube)
+changed: [localhost] => (item=backup)
+
+TASK [hardening : Create the network policies] *********************************
+Tuesday 29 December 2026  10:57:13 +0000 (0:00:05.033)       0:07:32.358 ****** 
+[DEPRECATION WARNING]: Direct access to the `environment` attribute is deprecated. This feature will be removed from ansible-core version 2.23. Consider using `copy_with_new_env` or passing `overrides` to `template`.
+changed: [localhost]
+
+TASK [Restore the state volume from the latest backup] *************************
+Tuesday 29 December 2026  10:57:14 +0000 (0:00:01.398)       0:07:33.757 ****** 
+included: backup for localhost
+
+TASK [backup : Look for data on the state volume] ******************************
+Tuesday 29 December 2026  10:57:14 +0000 (0:00:00.069)       0:07:33.826 ****** 
+ok: [localhost -> 2.31.16.111] => (item=authentik-postgres/PG_VERSION)
+ok: [localhost -> 2.31.16.111] => (item=sonarqube-postgres/PG_VERSION)
+ok: [localhost -> 2.31.16.111] => (item=.restore-in-progress)
+
+TASK [backup : Restore the latest backup onto the empty volume] ****************
+Tuesday 29 December 2026  10:57:16 +0000 (0:00:01.217)       0:07:35.043 ****** 
+skipping: [localhost]
+
+TASK [Restore TLS certificates from the state volume] **************************
+Tuesday 29 December 2026  10:57:16 +0000 (0:00:00.035)       0:07:35.079 ****** 
+included: tls_state for localhost
+
+TASK [tls_state : Look up the TLS secrets in the cluster] **********************
+Tuesday 29 December 2026  10:57:16 +0000 (0:00:00.069)       0:07:35.148 ****** 
+ok: [localhost] => (item=(censored due to no_log))
+ok: [localhost] => (item=(censored due to no_log))
+ok: [localhost] => (item=(censored due to no_log))
+ok: [localhost] => (item=(censored due to no_log))
+
+TASK [tls_state : Read the saved copies of missing secrets from the state volume] ***
+Tuesday 29 December 2026  10:57:20 +0000 (0:00:04.230)       0:07:39.379 ****** 
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+
+TASK [tls_state : Create the namespaces of the secrets to restore] *************
+Tuesday 29 December 2026  10:57:22 +0000 (0:00:01.868)       0:07:41.247 ****** 
+ok: [localhost] => (item=cert-manager)
+ok: [localhost] => (item=authentik)
+ok: [localhost] => (item=jenkins)
+ok: [localhost] => (item=sonarqube)
+
+TASK [tls_state : Restore the TLS secrets] *************************************
+Tuesday 29 December 2026  10:57:26 +0000 (0:00:04.039)       0:07:45.287 ****** 
+changed: [localhost] => (item=(censored due to no_log))
+changed: [localhost] => (item=(censored due to no_log))
+changed: [localhost] => (item=(censored due to no_log))
+changed: [localhost] => (item=(censored due to no_log))
+
+TASK [tls_state : Report restored secrets] *************************************
+Tuesday 29 December 2026  10:57:30 +0000 (0:00:04.178)       0:07:49.465 ****** 
+ok: [localhost] => {
+    "msg": "restored from the state volume: ['letsencrypt-prod-account-key', 'authentik-tls', 'jenkins-tls', 'sonarqube-tls']"
+}
+
+TASK [Create the ClusterIssuers] ***********************************************
+Tuesday 29 December 2026  10:57:30 +0000 (0:00:00.065)       0:07:49.530 ****** 
+included: cluster_issuer for localhost
+
+TASK [cluster_issuer : Create the Let's Encrypt ClusterIssuers] ****************
+Tuesday 29 December 2026  10:57:30 +0000 (0:00:00.057)       0:07:49.587 ****** 
+changed: [localhost] => (item=letsencrypt-staging)
+changed: [localhost] => (item=letsencrypt-prod)
+
+TASK [Create the StorageClass for the state volume] ****************************
+Tuesday 29 December 2026  10:57:32 +0000 (0:00:02.286)       0:07:51.874 ****** 
+included: local_storage for localhost
+
+TASK [local_storage : Create the local-state StorageClass] *********************
+Tuesday 29 December 2026  10:57:32 +0000 (0:00:00.060)       0:07:51.934 ****** 
+changed: [localhost]
+
+TASK [Deploy authentik] ********************************************************
+Tuesday 29 December 2026  10:57:33 +0000 (0:00:01.097)       0:07:53.031 ****** 
+included: authentik for localhost
+
+TASK [authentik : Read the users CSV] ******************************************
+Tuesday 29 December 2026  10:57:34 +0000 (0:00:00.080)       0:07:53.112 ****** 
+ok: [localhost]
+
+TASK [authentik : Validate the users CSV] **************************************
+Tuesday 29 December 2026  10:57:34 +0000 (0:00:00.081)       0:07:53.194 ****** 
+ok: [localhost] => (item=jdoe)
+
+TASK [authentik : Normalise users and collect groups] **************************
+Tuesday 29 December 2026  10:57:34 +0000 (0:00:00.060)       0:07:53.254 ****** 
+ok: [localhost] => (item=(censored due to no_log))
+
+TASK [authentik : Fail on duplicate usernames] *********************************
+Tuesday 29 December 2026  10:57:34 +0000 (0:00:00.055)       0:07:53.310 ****** 
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [authentik : Collect the groups referenced in the CSV] ********************
+Tuesday 29 December 2026  10:57:34 +0000 (0:00:00.053)       0:07:53.363 ****** 
+ok: [localhost]
+
+TASK [authentik : Create the authentik namespace] ******************************
+Tuesday 29 December 2026  10:57:34 +0000 (0:00:00.048)       0:07:53.412 ****** 
+ok: [localhost]
+
+TASK [authentik : Create the authentik configuration secret] *******************
+Tuesday 29 December 2026  10:57:35 +0000 (0:00:01.018)       0:07:54.430 ****** 
+changed: [localhost]
+
+TASK [authentik : Create the blueprints secret] ********************************
+Tuesday 29 December 2026  10:57:36 +0000 (0:00:01.205)       0:07:55.636 ****** 
+changed: [localhost]
+
+TASK [authentik : Deploy Postgres for authentik] *******************************
+Tuesday 29 December 2026  10:57:37 +0000 (0:00:01.116)       0:07:56.753 ****** 
+changed: [localhost]
+
+TASK [authentik : Deploy authentik] ********************************************
+Tuesday 29 December 2026  10:57:48 +0000 (0:00:11.282)       0:08:08.036 ****** 
+changed: [localhost]
+
+TASK [authentik : Remove the old users-only blueprint secret] ******************
+Tuesday 29 December 2026  10:59:14 +0000 (0:01:25.161)       0:09:33.197 ****** 
+ok: [localhost]
+
+TASK [authentik : Wait until authentik answers through the ingress] ************
+Tuesday 29 December 2026  10:59:15 +0000 (0:00:01.071)       0:09:34.269 ****** 
+ok: [localhost]
+
+TASK [authentik : Apply the castra blueprints] *********************************
+Tuesday 29 December 2026  10:59:16 +0000 (0:00:00.948)       0:09:35.218 ****** 
+included: /root/castra/ansible/roles/authentik/tasks/blueprints.yml for localhost
+
+TASK [authentik : Set the blueprint API parameters] ****************************
+Tuesday 29 December 2026  10:59:16 +0000 (0:00:00.072)       0:09:35.290 ****** 
+ok: [localhost]
+
+TASK [authentik : Look up castra blueprint instances] **************************
+Tuesday 29 December 2026  10:59:16 +0000 (0:00:00.057)       0:09:35.347 ****** 
+ok: [localhost]
+
+TASK [authentik : Delete castra blueprint instances with a stale path] *********
+Tuesday 29 December 2026  10:59:17 +0000 (0:00:00.801)       0:09:36.148 ****** 
+skipping: [localhost]
+
+TASK [authentik : Look up the blueprint discovery schedule] ********************
+Tuesday 29 December 2026  10:59:17 +0000 (0:00:00.054)       0:09:36.203 ****** 
+ok: [localhost]
+
+TASK [authentik : Trigger the blueprint discovery] *****************************
+Tuesday 29 December 2026  10:59:17 +0000 (0:00:00.763)       0:09:36.967 ****** 
+ok: [localhost]
+
+TASK [authentik : Wait until every castra blueprint was applied at least once] ***
+Tuesday 29 December 2026  10:59:18 +0000 (0:00:00.848)       0:09:37.816 ****** 
+ok: [localhost]
+
+TASK [authentik : Re-apply failed blueprints one by one] ***********************
+Tuesday 29 December 2026  10:59:19 +0000 (0:00:00.795)       0:09:38.611 ****** 
+skipping: [localhost]
+
+TASK [Deploy SonarQube] ********************************************************
+Tuesday 29 December 2026  10:59:19 +0000 (0:00:00.054)       0:09:38.666 ****** 
+included: sonarqube for localhost
+
+TASK [sonarqube : Create the SonarQube namespace] ******************************
+Tuesday 29 December 2026  10:59:19 +0000 (0:00:00.075)       0:09:38.742 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Create the SonarQube secrets] ********************************
+Tuesday 29 December 2026  10:59:20 +0000 (0:00:01.080)       0:09:39.822 ****** 
+changed: [localhost]
+
+TASK [sonarqube : Deploy Postgres for SonarQube] *******************************
+Tuesday 29 December 2026  10:59:21 +0000 (0:00:01.073)       0:09:40.896 ****** 
+changed: [localhost]
+
+TASK [sonarqube : Create the SonarQube data volume] ****************************
+Tuesday 29 December 2026  10:59:33 +0000 (0:00:11.270)       0:09:52.167 ****** 
+changed: [localhost]
+
+TASK [sonarqube : Create a temporary Helm repository config directory] *********
+Tuesday 29 December 2026  10:59:34 +0000 (0:00:01.162)       0:09:53.329 ****** 
+changed: [localhost]
+
+TASK [sonarqube : Deploy SonarQube] ********************************************
+Tuesday 29 December 2026  10:59:34 +0000 (0:00:00.590)       0:09:53.919 ****** 
+changed: [localhost]
+
+TASK [sonarqube : Remove the temporary Helm repository config directory] *******
+Tuesday 29 December 2026  11:01:06 +0000 (0:01:31.319)       0:11:25.238 ****** 
+changed: [localhost]
+
+TASK [sonarqube : Wait until SonarQube is up behind the ingress] ***************
+Tuesday 29 December 2026  11:01:06 +0000 (0:00:00.482)       0:11:25.721 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Configure SonarQube] *****************************************
+Tuesday 29 December 2026  11:01:07 +0000 (0:00:00.589)       0:11:26.311 ****** 
+included: /root/castra/ansible/roles/sonarqube/tasks/configure.yml for localhost
+
+TASK [sonarqube : Set the SonarQube API parameters] ****************************
+Tuesday 29 December 2026  11:01:07 +0000 (0:00:00.070)       0:11:26.381 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Check whether the admin password from the vault is set] ******
+Tuesday 29 December 2026  11:01:07 +0000 (0:00:00.059)       0:11:26.441 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Replace the default admin password] **************************
+Tuesday 29 December 2026  11:01:08 +0000 (0:00:00.712)       0:11:27.154 ****** 
+skipping: [localhost]
+
+TASK [sonarqube : Look up the SonarQube SAML provider in authentik] ************
+Tuesday 29 December 2026  11:01:08 +0000 (0:00:00.030)       0:11:27.184 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Look up authentik's signing certificate] *********************
+Tuesday 29 December 2026  11:01:09 +0000 (0:00:00.891)       0:11:28.075 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Read authentik's signing certificate] ************************
+Tuesday 29 December 2026  11:01:09 +0000 (0:00:00.868)       0:11:28.944 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Configure the SAML login] ************************************
+Tuesday 29 December 2026  11:01:10 +0000 (0:00:01.061)       0:11:30.006 ****** 
+ok: [localhost] => (item=sonar.core.serverBaseURL)
+ok: [localhost] => (item=sonar.auth.saml.applicationId)
+ok: [localhost] => (item=sonar.auth.saml.providerName)
+ok: [localhost] => (item=sonar.auth.saml.providerId)
+ok: [localhost] => (item=sonar.auth.saml.loginUrl)
+ok: [localhost] => (item=sonar.auth.saml.certificate.secured)
+ok: [localhost] => (item=sonar.auth.saml.user.login)
+ok: [localhost] => (item=sonar.auth.saml.user.name)
+ok: [localhost] => (item=sonar.auth.saml.user.email)
+ok: [localhost] => (item=sonar.auth.saml.group.name)
+ok: [localhost] => (item=sonar.auth.saml.enabled)
+
+TASK [sonarqube : Create the synchronised groups] ******************************
+Tuesday 29 December 2026  11:01:18 +0000 (0:00:07.492)       0:11:37.498 ****** 
+ok: [localhost] => (item=ci-admins)
+ok: [localhost] => (item=ci-developers)
+
+TASK [sonarqube : Grant the admin group all global permissions] ****************
+Tuesday 29 December 2026  11:01:20 +0000 (0:00:01.586)       0:11:39.085 ****** 
+ok: [localhost] => (item=admin)
+ok: [localhost] => (item=gateadmin)
+ok: [localhost] => (item=profileadmin)
+ok: [localhost] => (item=provisioning)
+ok: [localhost] => (item=scan)
+
+TASK [sonarqube : Create the analysis token for Jenkins] ***********************
+Tuesday 29 December 2026  11:01:23 +0000 (0:00:03.545)       0:11:42.630 ****** 
+included: /root/castra/ansible/roles/sonarqube/tasks/jenkins_token.yml for localhost
+
+TASK [sonarqube : Create the technical user for Jenkins] ***********************
+Tuesday 29 December 2026  11:01:23 +0000 (0:00:00.069)       0:11:42.700 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Allow the technical user to create and analyse projects] *****
+Tuesday 29 December 2026  11:01:24 +0000 (0:00:00.728)       0:11:43.428 ****** 
+ok: [localhost] => (item=provisioning)
+ok: [localhost] => (item=scan)
+
+TASK [sonarqube : Read the stored token] ***************************************
+Tuesday 29 December 2026  11:01:25 +0000 (0:00:01.462)       0:11:44.891 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Take over the stored token] **********************************
+Tuesday 29 December 2026  11:01:26 +0000 (0:00:01.052)       0:11:45.943 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Check whether the stored token is still valid] ***************
+Tuesday 29 December 2026  11:01:26 +0000 (0:00:00.047)       0:11:45.991 ****** 
+skipping: [localhost]
+
+TASK [sonarqube : Revoke the previous token] ***********************************
+Tuesday 29 December 2026  11:01:26 +0000 (0:00:00.044)       0:11:46.036 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Generate the token] ******************************************
+Tuesday 29 December 2026  11:01:27 +0000 (0:00:00.732)       0:11:46.768 ****** 
+changed: [localhost]
+
+TASK [sonarqube : Remember the new token] **************************************
+Tuesday 29 December 2026  11:01:28 +0000 (0:00:00.755)       0:11:47.524 ****** 
+ok: [localhost]
+
+TASK [sonarqube : Store the new token] *****************************************
+Tuesday 29 December 2026  11:01:28 +0000 (0:00:00.057)       0:11:47.582 ****** 
+changed: [localhost]
+
+TASK [Deploy Jenkins] **********************************************************
+Tuesday 29 December 2026  11:01:29 +0000 (0:00:01.018)       0:11:48.601 ****** 
+included: jenkins for localhost
+
+TASK [jenkins : Build and push the Jenkins image] ******************************
+Tuesday 29 December 2026  11:01:29 +0000 (0:00:00.062)       0:11:48.663 ****** 
+included: /root/castra/ansible/roles/jenkins/tasks/image.yml for localhost
+
+TASK [jenkins : Compute the Jenkins image tag] *********************************
+Tuesday 29 December 2026  11:01:29 +0000 (0:00:00.061)       0:11:48.725 ****** 
+ok: [localhost]
+
+TASK [jenkins : Set the Jenkins image name] ************************************
+Tuesday 29 December 2026  11:01:29 +0000 (0:00:00.057)       0:11:48.783 ****** 
+ok: [localhost]
+
+TASK [jenkins : Check for a locally built image with this tag] *****************
+Tuesday 29 December 2026  11:01:29 +0000 (0:00:00.046)       0:11:48.830 ****** 
+ok: [localhost]
+
+TASK [jenkins : Build the Jenkins image] ***************************************
+Tuesday 29 December 2026  11:01:30 +0000 (0:00:00.504)       0:11:49.335 ****** 
+skipping: [localhost]
+
+TASK [jenkins : Create a directory for the SSH control socket] *****************
+Tuesday 29 December 2026  11:01:30 +0000 (0:00:00.028)       0:11:49.364 ****** 
+changed: [localhost]
+
+TASK [jenkins : Open an SSH tunnel to the registry on the control plane] *******
+Tuesday 29 December 2026  11:01:30 +0000 (0:00:00.439)       0:11:49.804 ****** 
+ok: [localhost]
+
+TASK [jenkins : Check whether the registry already has the image] **************
+Tuesday 29 December 2026  11:01:31 +0000 (0:00:00.619)       0:11:50.424 ****** 
+ok: [localhost]
+
+TASK [jenkins : Push the image] ************************************************
+Tuesday 29 December 2026  11:01:33 +0000 (0:00:01.640)       0:11:52.064 ****** 
+changed: [localhost]
+
+TASK [jenkins : Close the SSH tunnel] ******************************************
+Tuesday 29 December 2026  11:01:44 +0000 (0:00:11.204)       0:12:03.268 ****** 
+ok: [localhost]
+
+TASK [jenkins : Remove the control socket directory] ***************************
+Tuesday 29 December 2026  11:01:44 +0000 (0:00:00.499)       0:12:03.768 ****** 
+changed: [localhost]
+
+TASK [jenkins : Create the Jenkins namespace] **********************************
+Tuesday 29 December 2026  11:01:45 +0000 (0:00:00.495)       0:12:04.263 ****** 
+ok: [localhost]
+
+TASK [jenkins : Label the nodes for the build agents] **************************
+Tuesday 29 December 2026  11:01:46 +0000 (0:00:01.037)       0:12:05.301 ****** 
+changed: [localhost] => (item=agents)
+
+TASK [jenkins : Create the secrets referenced by the JCasC config] *************
+Tuesday 29 December 2026  11:01:47 +0000 (0:00:01.165)       0:12:06.466 ****** 
+changed: [localhost]
+
+TASK [jenkins : Create the Jenkins home volume] ********************************
+Tuesday 29 December 2026  11:01:48 +0000 (0:00:01.083)       0:12:07.550 ****** 
+changed: [localhost]
+
+TASK [jenkins : Deploy Jenkins] ************************************************
+Tuesday 29 December 2026  11:01:49 +0000 (0:00:01.163)       0:12:08.713 ****** 
+changed: [localhost]
+
+TASK [jenkins : Wait until Jenkins answers through the ingress] ****************
+Tuesday 29 December 2026  11:02:42 +0000 (0:00:52.401)       0:13:01.115 ****** 
+ok: [localhost]
+
+TASK [Save TLS certificates to the state volume] *******************************
+Tuesday 29 December 2026  11:02:42 +0000 (0:00:00.627)       0:13:01.742 ****** 
+included: tls_state for localhost
+
+TASK [tls_state : Wait for the certificates to be issued] **********************
+Tuesday 29 December 2026  11:02:42 +0000 (0:00:00.064)       0:13:01.806 ****** 
+ok: [localhost] => (item=authentik/authentik-tls)
+ok: [localhost] => (item=jenkins/jenkins-tls)
+ok: [localhost] => (item=sonarqube/sonarqube-tls)
+
+TASK [tls_state : Look up the certificates] ************************************
+Tuesday 29 December 2026  11:02:45 +0000 (0:00:03.069)       0:13:04.876 ****** 
+ok: [localhost] => (item=authentik/authentik-tls)
+ok: [localhost] => (item=jenkins/jenkins-tls)
+ok: [localhost] => (item=sonarqube/sonarqube-tls)
+
+TASK [tls_state : Look up the TLS secrets] *************************************
+Tuesday 29 December 2026  11:02:48 +0000 (0:00:02.970)       0:13:07.847 ****** 
+ok: [localhost] => (item=(censored due to no_log))
+ok: [localhost] => (item=(censored due to no_log))
+ok: [localhost] => (item=(censored due to no_log))
+ok: [localhost] => (item=(censored due to no_log))
+
+TASK [tls_state : Save the TLS secrets to the state volume] ********************
+Tuesday 29 December 2026  11:02:52 +0000 (0:00:04.011)       0:13:11.859 ****** 
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+ok: [localhost -> 2.31.16.111] => (item=(censored due to no_log))
+
+PLAY RECAP *********************************************************************
+2.28.104.18                : ok=18   changed=9    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+2.31.16.111                : ok=15   changed=8    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+2.31.243.228               : ok=10   changed=5    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+localhost                  : ok=99   changed=34   unreachable=0    failed=0    skipped=6    rescued=0    ignored=0   
+
+
+TASKS RECAP ********************************************************************
+Tuesday 29 December 2026  11:02:57 +0000 (0:00:04.292)       0:13:16.151 ****** 
+=============================================================================== 
+Load Hetzner API token from .env ---------------------------------------- 0.07s
+Register local SSH key on Hetzner Cloud --------------------------------- 1.22s
+Create the IPv4 primary IP for the control plane ------------------------ 1.18s
+Create control plane server -------------------------------------------- 33.62s
+Add control plane to inventory ------------------------------------------ 0.06s
+Create apps server ----------------------------------------------------- 12.22s
+Create/attach the persistent state Volume on the apps node ------------- 17.71s
+Add apps node to inventory ---------------------------------------------- 0.07s
+Create dedicated Jenkins agents server --------------------------------- 14.24s
+Add agents node to inventory -------------------------------------------- 0.05s
+Create/update the cluster firewall -------------------------------------- 1.25s
+Apply the firewall to all nodes ---------------------------------------- 21.04s
+Wait for sshd on all nodes ---------------------------------------------- 1.61s
+Scan node host keys ----------------------------------------------------- 1.85s
+Add node host keys to known_hosts --------------------------------------- 1.57s
+Gathering Facts --------------------------------------------------------- 3.63s
+node_hardening : Disable SSH password logins ---------------------------- 1.45s
+node_hardening : Check the SSH configuration ---------------------------- 0.67s
+node_hardening : Reload sshd -------------------------------------------- 1.45s
+microk8s : Ensure snapd is installed ----------------------------------- 10.28s
+microk8s : Wait for snapd to finish its initial seeding ----------------- 1.46s
+microk8s : Install microk8s -------------------------------------------- 45.94s
+microk8s : Wait for microk8s to be ready ------------------------------- 25.73s
+microk8s : Keep SNAP_* env vars across microk8s's internal sudo re-exec --- 1.26s
+controlplane : Check whether RBAC is enforced --------------------------- 0.70s
+controlplane : Enforce RBAC --------------------------------------------- 6.09s
+controlplane : Wait for the API server after the restart ---------------- 2.04s
+controlplane : Enable required microk8s addons ------------------------- 95.23s
+controlplane : include_tasks -------------------------------------------- 0.05s
+controlplane : Create microk8s join token for the worker node ----------- 1.37s
+controlplane : Store join token on a dummy host for the worker play ----- 0.06s
+controlplane : Create local kubeconfig on the control plane ------------- 0.91s
+controlplane : Fetch kubeconfig to the ansible controller --------------- 0.72s
+Gathering Facts --------------------------------------------------------- 2.02s
+node_hardening : Disable SSH password logins ---------------------------- 0.76s
+node_hardening : Check the SSH configuration ---------------------------- 0.45s
+node_hardening : Reload sshd -------------------------------------------- 0.62s
+microk8s : Ensure snapd is installed ------------------------------------ 5.91s
+microk8s : Wait for snapd to finish its initial seeding ----------------- 0.77s
+microk8s : Install microk8s -------------------------------------------- 37.85s
+microk8s : Wait for microk8s to be ready ------------------------------- 28.15s
+microk8s : Keep SNAP_* env vars across microk8s's internal sudo re-exec --- 1.28s
+worker : Join microk8s cluster ----------------------------------------- 47.21s
+Gathering Facts --------------------------------------------------------- 1.27s
+state_volume : Mount the persistent state volume ------------------------ 0.73s
+state_volume : Create the service data directories on the state volume --- 3.78s
+Gathering Facts --------------------------------------------------------- 3.16s
+sonarqube_node : Set the kernel parameters for Elasticsearch ------------ 1.04s
+Create the namespaces with Pod Security and network policies ------------ 0.07s
+hardening : Create the namespaces with their Pod Security level --------- 5.45s
+hardening : Give pods no Kubernetes API token by default ---------------- 5.03s
+hardening : Create the network policies --------------------------------- 1.40s
+Restore the state volume from the latest backup ------------------------- 0.07s
+backup : Look for data on the state volume ------------------------------ 1.22s
+backup : Restore the latest backup onto the empty volume ---------------- 0.04s
+Restore TLS certificates from the state volume -------------------------- 0.07s
+tls_state : Look up the TLS secrets in the cluster ---------------------- 4.23s
+tls_state : Read the saved copies of missing secrets from the state volume --- 1.87s
+tls_state : Create the namespaces of the secrets to restore ------------- 4.04s
+tls_state : Restore the TLS secrets ------------------------------------- 4.18s
+tls_state : Report restored secrets ------------------------------------- 0.07s
+Create the ClusterIssuers ----------------------------------------------- 0.06s
+cluster_issuer : Create the Let's Encrypt ClusterIssuers ---------------- 2.29s
+Create the StorageClass for the state volume ---------------------------- 0.06s
+local_storage : Create the local-state StorageClass --------------------- 1.10s
+Deploy authentik -------------------------------------------------------- 0.08s
+authentik : Read the users CSV ------------------------------------------ 0.08s
+authentik : Validate the users CSV -------------------------------------- 0.06s
+authentik : Normalise users and collect groups -------------------------- 0.06s
+authentik : Fail on duplicate usernames --------------------------------- 0.05s
+authentik : Collect the groups referenced in the CSV -------------------- 0.05s
+authentik : Create the authentik namespace ------------------------------ 1.02s
+authentik : Create the authentik configuration secret ------------------- 1.21s
+authentik : Create the blueprints secret -------------------------------- 1.12s
+authentik : Deploy Postgres for authentik ------------------------------ 11.28s
+authentik : Deploy authentik ------------------------------------------- 85.16s
+authentik : Remove the old users-only blueprint secret ------------------ 1.07s
+authentik : Wait until authentik answers through the ingress ------------ 0.95s
+authentik : Apply the castra blueprints --------------------------------- 0.07s
+authentik : Set the blueprint API parameters ---------------------------- 0.06s
+authentik : Look up castra blueprint instances -------------------------- 0.80s
+authentik : Delete castra blueprint instances with a stale path --------- 0.05s
+authentik : Look up the blueprint discovery schedule -------------------- 0.76s
+authentik : Trigger the blueprint discovery ----------------------------- 0.85s
+authentik : Wait until every castra blueprint was applied at least once --- 0.80s
+authentik : Re-apply failed blueprints one by one ----------------------- 0.05s
+Deploy SonarQube -------------------------------------------------------- 0.08s
+sonarqube : Create the SonarQube namespace ------------------------------ 1.08s
+sonarqube : Create the SonarQube secrets -------------------------------- 1.07s
+sonarqube : Deploy Postgres for SonarQube ------------------------------ 11.27s
+sonarqube : Create the SonarQube data volume ---------------------------- 1.16s
+sonarqube : Create a temporary Helm repository config directory --------- 0.59s
+sonarqube : Deploy SonarQube ------------------------------------------- 91.32s
+sonarqube : Remove the temporary Helm repository config directory ------- 0.48s
+sonarqube : Wait until SonarQube is up behind the ingress --------------- 0.59s
+sonarqube : Configure SonarQube ----------------------------------------- 0.07s
+sonarqube : Set the SonarQube API parameters ---------------------------- 0.06s
+sonarqube : Check whether the admin password from the vault is set ------ 0.71s
+sonarqube : Replace the default admin password -------------------------- 0.03s
+sonarqube : Look up the SonarQube SAML provider in authentik ------------ 0.89s
+sonarqube : Look up authentik's signing certificate --------------------- 0.87s
+sonarqube : Read authentik's signing certificate ------------------------ 1.06s
+sonarqube : Configure the SAML login ------------------------------------ 7.49s
+sonarqube : Create the synchronised groups ------------------------------ 1.59s
+sonarqube : Grant the admin group all global permissions ---------------- 3.55s
+sonarqube : Create the analysis token for Jenkins ----------------------- 0.07s
+sonarqube : Create the technical user for Jenkins ----------------------- 0.73s
+sonarqube : Allow the technical user to create and analyse projects ----- 1.46s
+sonarqube : Read the stored token --------------------------------------- 1.05s
+sonarqube : Take over the stored token ---------------------------------- 0.05s
+sonarqube : Check whether the stored token is still valid --------------- 0.04s
+sonarqube : Revoke the previous token ----------------------------------- 0.73s
+sonarqube : Generate the token ------------------------------------------ 0.76s
+sonarqube : Remember the new token -------------------------------------- 0.06s
+sonarqube : Store the new token ----------------------------------------- 1.02s
+Deploy Jenkins ---------------------------------------------------------- 0.06s
+jenkins : Build and push the Jenkins image ------------------------------ 0.06s
+jenkins : Compute the Jenkins image tag --------------------------------- 0.06s
+jenkins : Set the Jenkins image name ------------------------------------ 0.05s
+jenkins : Check for a locally built image with this tag ----------------- 0.50s
+jenkins : Build the Jenkins image --------------------------------------- 0.03s
+jenkins : Create a directory for the SSH control socket ----------------- 0.44s
+jenkins : Open an SSH tunnel to the registry on the control plane ------- 0.62s
+jenkins : Check whether the registry already has the image -------------- 1.64s
+jenkins : Push the image ----------------------------------------------- 11.20s
+jenkins : Close the SSH tunnel ------------------------------------------ 0.50s
+jenkins : Remove the control socket directory --------------------------- 0.50s
+jenkins : Create the Jenkins namespace ---------------------------------- 1.04s
+jenkins : Label the nodes for the build agents -------------------------- 1.17s
+jenkins : Create the secrets referenced by the JCasC config ------------- 1.08s
+jenkins : Create the Jenkins home volume -------------------------------- 1.16s
+jenkins : Deploy Jenkins ----------------------------------------------- 52.40s
+jenkins : Wait until Jenkins answers through the ingress ---------------- 0.63s
+Save TLS certificates to the state volume ------------------------------- 0.06s
+tls_state : Wait for the certificates to be issued ---------------------- 3.07s
+tls_state : Look up the certificates ------------------------------------ 2.97s
+tls_state : Look up the TLS secrets ------------------------------------- 4.01s
+tls_state : Save the TLS secrets to the state volume -------------------- 4.29s
