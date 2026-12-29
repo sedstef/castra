@@ -1,0 +1,78 @@
+% Castra poster, A0 portrait. Build with "make".
+% Content only, the layout is in fhjposter.sty.
+\documentclass{article}
+\usepackage{fhjposter}
+\usepackage[english]{babel}
+\usepackage{csquotes}
+\usepackage[style=numeric, sorting=none, backend=biber]{biblatex}
+\addbibresource{../docs/references.bib}
+\renewcommand{\bibfont}{\small}
+
+\postertitle{Castra}
+\postersubtitle{Scalable and Secure On-Demand CI Infrastructure\\ with MicroK8s and Jenkins}
+\posterauthor{\textbf{Stefan Sedelmaier BSc}, FH JOANNEUM, \todo{email}\\
+  Supervisor: \todo{name}}
+\posterurl{https://gitlab.itplus.fh-joanneum.at/study/ims/ims25w/students/z61i14/projwork/castra}
+
+\begin{document}
+\makepostertitle
+% Grid: 3 columns x 19 rows (50 mm each). Column 1 stays free from row 14 on,
+% that is where the green shapes are. Add "showframe" to poster={...} to see the grid.
+\begin{tcbposter}[
+  poster={columns=3, rows=19, spacing=12mm},
+  boxes={fhjbox},
+]
+
+\posterbox[title=Problem \& Motivation]{name=problem, column=1, row=1, rowspan=4}{%
+  \todo{Which security problem, and why does it matter?}
+
+  Roman legions built a \emph{castra} the same way at every stop and took it down
+  when they moved on~\cite{polybius,josephus}.
+}
+
+\posterbox[title=Objectives]{name=objectives, column=1, row=5, rowspan=4}{%
+  \begin{itemize}
+    \item Create the CI with a single Ansible command
+    \item Tear it down completely with a second one
+    \item Scale build capacity by adding nodes
+    \item Keep it secure and cost-efficient
+  \end{itemize}
+}
+
+\posterbox[title=Approach]{name=approach, column=1, row=9, rowspan=5}{%
+  \begin{itemize}
+    \item Three servers on Hetzner Cloud
+    \item Set up from scratch by Ansible
+    \item Benchmark: repeated setup and teardown, timed per phase
+    \item \todo{threat model, cost comparison}
+  \end{itemize}
+}
+
+\posterbox[title=Implementation]{name=implementation, column=2, span=2, row=1, rowspan=7}{%
+  \centering
+  \input{figures/architecture}
+
+  \raggedright
+  \todo{Key technical decisions, 2--3 bullets}
+}
+
+\posterbox[title=Results]{name=results, column=2, span=2, row=8, rowspan=6}{%
+  \textbf{Duration per setup phase} (min:s, median of 3 runs)\par
+  \centering
+  \input{figures/setup-times}
+}
+
+\posterbox[title=Conclusions \& Lessons Learned]{name=conclusions, column=2, span=2, row=14, rowspan=3}{%
+  \begin{itemize}
+    \item \todo{Main outcome}
+    \item \todo{Lesson learned}
+  \end{itemize}
+}
+
+\posterbox[title=References]{name=references, column=2, span=2, row=17, rowspan=3}{%
+  \printbibliography[heading=none]
+  \todo{papers, standards and documentation used}
+}
+
+\end{tcbposter}
+\end{document}

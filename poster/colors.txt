@@ -1,0 +1,22 @@
+# Corporate Design Styleguide FH Joanneum
+https://www.fh-joanneum.at/hochschule/corporate-identity/corporate-design/
+
+## Primärfarben
+
+Die Primärfarben der FH JOANNEUM sind Rot, Schwarz und Weiß.
+
+Rot
+CMYK: 10c, 100m, 85y, 0k
+RGB: R212, G0, B45
+HEX: #d4002d
+Pantone: 186
+
+## Sekundärfarben / Departmentfarben
+
+Die Sekundärfarben der FH JOANNEUM sind die sechs Departmentfarben:
+
+Angewandte Informatik: Grün
+CMYK: 60c, 0m, 100y, 0k
+RGB: R118, G184, B42
+HEX: #76b82a
+Pantone: 368

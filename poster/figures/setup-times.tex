@@ -1,0 +1,18 @@
+% Median duration per setup phase, data from setup-times.csv (see Makefile)
+\begin{tikzpicture}
+  \begin{axis}[
+    xbar, width=0.74\linewidth, height=185mm, scale only axis,
+    bar width=13mm, y dir=reverse, enlarge y limits=0.08,
+    xmin=0, enlarge x limits={upper, value=0.12},
+    axis line style={draw=none}, tick style={draw=none}, xtick=\empty,
+    ytick=data,
+    yticklabels from table={figures/setup-times.csv}{phase},
+    yticklabel style={font=\small},
+    table/col sep=comma,
+    nodes near coords, point meta=explicit symbolic,
+    nodes near coords style={font=\small\bfseries, text=fhjblack, anchor=west},
+  ]
+    \addplot[fill=fhjgreen, draw=none]
+      table[x=seconds, y=pos, meta=label] {figures/setup-times.csv};
+  \end{axis}
+\end{tikzpicture}
