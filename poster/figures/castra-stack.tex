@@ -22,6 +22,18 @@
 \pgfplotstableread[col sep=comma]{figures/setup-times.csv}\setuptimes
 \newcommand{\phasetime}[1]{%
   \pgfplotstablegetelem{#1}{label}\of\setuptimes\textbf{+\pgfplotsretval}}
+% \clustertime: MicroK8s cluster + cluster preparation + backup restore + TLS
+% certificates (rows 1-4), so that the times on the poster cover the whole setup
+\newcommand{\clustertime}{%
+  \def\clusterseconds{0}%
+  \foreach \row in {1,...,4} {%
+    \pgfplotstablegetelem{\row}{seconds}\of\setuptimes
+    \pgfmathparse{\clusterseconds+\pgfplotsretval}%
+    \global\let\clusterseconds\pgfmathresult}%
+  \pgfmathtruncatemacro{\fullseconds}{round(\clusterseconds)}%
+  \pgfmathtruncatemacro{\fullminutes}{div(\fullseconds,60)}%
+  \pgfmathtruncatemacro{\restseconds}{mod(\fullseconds,60)}%
+  \textbf{+\fullminutes:\ifnum\restseconds<10 0\fi\restseconds}}
 \begin{tikzpicture}[remember picture, overlay,
   x={(1mm,0mm)}, y={(0mm,1mm)}, z={(0.45mm,0.62mm)},
   slab text/.style={anchor=west, inner sep=0},
@@ -45,7 +57,7 @@
 
   \node[slab text, text=white] at (14,22,0) {\Large\textbf{Ansible}};
   \node[slab text, text=white] at (190,22,0)
-    {One command up, one command down};
+    {One command up, one command down, with encrypted backup};
   \node[slab text, text=white] at (24,66,10) {\Large\textbf{Hetzner Cloud}};
   \node[slab text, text=white, font=\small] at (190,66,10) {3 servers, rebuilt each time};
   \node[slab text, text=white, font=\small] (permanent) at (322,66,10) {Permanent resources:};
@@ -57,7 +69,7 @@
 
   \node[slab text, anchor=east, text=white] at (674,22,0) {\textbf{\setuptotal\ in total}};
   \node[slab text, anchor=east, text=white] at (667,66,10) {\phasetime{0}};
-  \node[slab text, anchor=east] at (657,110,20) {\phasetime{1}};
+  \node[slab text, anchor=east] at (657,110,20) {\clustertime};
 
   \server{40}{206}{agents}{1 vCPU, 2 GB}
   \server{221}{441}{apps}{2 vCPU, 4 GB}
@@ -103,6 +115,21 @@
   \draw[flow] (jenkins) -- node[flow text] {starts a pod} (agents);
   \draw[flow] (agents) -- node[flow text, fill=none, anchor=north, xshift=-1mm, yshift=-12mm, inner sep=0] {code analysis} (sonar);
   \draw[flow] (agents) -- node[flow text, fill=none, pos=0.72, anchor=north east, xshift=-3mm, yshift=-1mm, inner sep=0.5mm] {checkout} (git);
+
+  % the 4 layers of a build
+  \begin{scope}[layer/.style={draw=fhjdark, fill=fhjgreen!15, rounded corners=2mm,
+      line width=0.8mm, inner xsep=4mm, minimum height=17mm, font=\small}]
+    \node[layer, anchor=west] (compile) at (132,480) {compile};
+    \node[layer, anchor=west] (test) at ([xshift=9mm]compile.east) {test};
+    \node[layer, anchor=west] (structure) at ([xshift=9mm]test.east) {structure};
+    \node[layer, anchor=west] (quality) at ([xshift=9mm]structure.east) {code quality};
+    \foreach \a/\b in {compile/test, test/structure, structure/quality}
+      \draw[-{Latex[length=5mm]}, line width=1mm, draw=fhjdark] (\a) -- (\b);
+    \node[anchor=south west, inner sep=0, font=\small\bfseries, text=fhjdark]
+      at ([yshift=3mm]compile.north west) {4 layers per build};
+    \draw[draw=fhjdark, line width=1mm, dash pattern=on 3mm off 2.5mm]
+      (agents) -- (185,471.5);
+  \end{scope}
 
   % anchors for the callouts
   \coordinate (at hetzner) at (17,66,10);
