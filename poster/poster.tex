@@ -66,17 +66,19 @@
 }
 
 \callout{lessons}{560,306}{251mm}{5}{Lessons learned}{\small
-  \textbf{Disposable still needs a memory.} Let's Encrypt limits repeated
-  certificates~\cite{le-limits}, so they stay on the state volume.\par\vspace{3mm}
-  \textbf{Correct manifests prove nothing.} MicroK8s did not enforce RBAC by default,
-  so any API token was cluster admin. Only testing showed it.
+  \textbf{Disposable still needs a memory.} A fixed IPv4 keeps the DNS record valid.
+  The state volume keeps TLS certificates, which Let's Encrypt
+  limits~\cite{le-limits}, past builds and code analyses.\par\vspace{3mm}
+  \textbf{Ansible is more complex than expected, but also more powerful:}
+  it covers everything from server to login.
 }
 
-\callout{conclusion}{560,196}{251mm}{6}{Conclusion}{\small
-  A complete CI does not have to run all the time: it is back in 13 minutes, for a
-  fraction of the cost. Isolation is rebuilt with it: restricted
-  pods~\cite{k8s-pss}, default-deny networks~\cite{k8s-netpol}.
-  Still open: a single control plane, no MFA.
+\callout{conclusion}{560,188}{251mm}{6}{Conclusion}{\small
+  \textbf{One command starts a semi-professional CI} with dynamic agents, central
+  login, RBAC and isolated namespaces~\cite{k8s-pss,k8s-netpol}. Without AI
+  assistance, it would have taken hundreds of hours.\par\vspace{3mm}
+  \textbf{Slower than expected, but really cheap:} 13 minutes instead of 5--7, yet for
+  €\,3.26 a month it suits hobby teams and small startups.
 }
 
 \draw[leader] ([shift={(0.7,-4)}]problem.south west) |- (at hetzner);
