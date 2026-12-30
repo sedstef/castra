@@ -47,9 +47,9 @@
   \node[slab text, text=white] at (190,22,0)
     {One command up, one command down};
   \node[slab text, text=white] at (24,66,10) {\Large\textbf{Hetzner Cloud}};
-  \node[slab text, text=white, align=left, font=\small] at (190,66,10)
-    {3 servers, rebuilt each time.\\ These stay after teardown:};
-  \node[kept, anchor=west] (ip) at (345,66,10) {Reserved IPv4};
+  \node[slab text, text=white, font=\small] at (190,66,10) {3 servers, rebuilt each time};
+  \node[slab text, text=white, font=\small] (permanent) at (322,66,10) {Permanent resources:};
+  \node[kept, anchor=west] (ip) at ([xshift=5mm]permanent.east) {IPv4};
   \node[kept, anchor=west] (volume) at ([xshift=6mm]ip.east) {State volume};
   \node[slab text] at (34,110,20) {\Large\textbf{MicroK8s}};
   \node[slab text] at (190,110,20)
@@ -64,13 +64,21 @@
   \server{456}{651}{controlplane}{2 vCPU, 4 GB}
 
   % --- Context diagram
-  \coordinate (agents at)    at (165,375);
-  \coordinate (sonar at)     at (345,315);
-  \coordinate (jenkins at)   at (400,462);
-  \coordinate (authentik at) at (625,375);
+  \coordinate (agents at)    at (185,375);
+  \coordinate (sonar at)     at (365,315);
+  \coordinate (jenkins at)   at (420,462);
+  \coordinate (authentik at) at (610,375);
+
+  % Hetzner firewall: around everything on the servers. Ansible, Developer and
+  % GitHub are outside. The lower edge runs on the visible rim of the Ansible slab.
+  \draw[firewall, line width=1.4mm, rounded corners=6mm]
+    (9,47) -- (9,256) -- (100,256) -- (100,531) -- (682,531) -- (682,256)
+    -- (772,256) -- (772,165) -- (687,47) -- cycle;
+  \node[fill=white, text=firewall, inner xsep=4mm, inner ysep=0, font=\small\bfseries]
+    at (350,531) {Hetzner firewall: allows web (80/443), SSH (22) and the Kubernetes API (16443) };
 
   % pins, behind the services
-  \foreach \x/\from in {165/375, 345/315, 430/462, 625/375} {
+  \foreach \x/\from in {185/375, 365/315, 450/462, 610/375} {
     \draw[pin] (\x,\from) -- (\x,210);
     \fill[fhjred] (\x,210) circle[x radius=5mm, y radius=3.2mm];
   }
@@ -83,18 +91,18 @@
     {{\large\textbf{SonarQube}}\\ quality gate\\ \phasetime{6}};
   \foreach \d in {16,8}
     \node[service, ephemeral, draw=fhjblack!45, line width=1mm]
-      at ([shift={(-\d mm,\d mm)}]agents at) {};
+      at ([shift={(-\d mm,-\d mm)}]agents at) {};
   \node[service, ephemeral] (agents) at (agents at)
     {{\large\textbf{Agents}}\\ one pod per build,\\ then deleted};
-  \node[outside] (dev) at (640,505) {Developer};
-  \node[outside] (git) at (225,515) {GitHub};
+  \node[outside] (dev) at (738,500) {Developer};
+  \node[outside] (git) at (45,500) {GitHub};
 
   \draw[flow] (dev) -- node[flow text] {starts a build} (jenkins);
   \draw[flow] (jenkins) -- node[flow text] {login (OIDC)} (authentik);
   \draw[flow] (sonar) -- node[flow text, pos=0.56] {login (SAML)} (authentik);
   \draw[flow] (jenkins) -- node[flow text] {starts a pod} (agents);
   \draw[flow] (agents) -- node[flow text, fill=none, anchor=north, xshift=-1mm, yshift=-12mm, inner sep=0] {code analysis} (sonar);
-  \draw[flow] (agents) -- node[flow text] {checkout} (git);
+  \draw[flow] (agents) -- node[flow text, fill=none, pos=0.72, anchor=north east, xshift=-3mm, yshift=-1mm, inner sep=0.5mm] {checkout} (git);
 
   % anchors for the callouts
   \coordinate (at hetzner) at (17,66,10);

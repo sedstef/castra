@@ -44,24 +44,25 @@
 \callout{problem}{30,962}{370mm}{1}{Problem}{\large
   A complete CI costs money around the clock, even when nobody builds.
   Set up by hand, it is slow to rebuild and does not scale.
+  Every setup step must be documented separately.
 }
 
 \callout{objective}{430,962}{381mm}{2}{Objective}{\large
-  A CI that can be rebuilt at any time: one command up, one command down,
-  its data kept, and more servers when more builds need them.
+  Rebuild and set up the CI at any time with a single command,
+  its data is kept, and more servers can be added with a few lines of code.
 }
 
 \callout{approach}{290,306}{245mm}{3}{Approach}{\small
-  Everything is code: Ansible creates servers, cluster and services from nothing.
-  3 full runs are timed and the cost is calculated. A STRIDE threat
-  model~\cite{stride} and a test pod check the isolation.
+  Ansible creates servers, cluster and services from nothing, everything is code and therefore every step is documented.
+  A STRIDE threat model~\cite{stride} and a test pod check the isolation.
 }
 
 % verify_hardening: docs/08-security.md
-\callout{results}{290,224}{245mm}{4}{Results}{%
+\callout{results}{290,226}{245mm}{4}{Results}{%
+  {\small 3 full runs are timed and the cost is calculated.\par}\vspace{6mm}
   \keyfigure{\setuptotal}{min to set up, \teardowntotal\ to tear down (median; +\,=\,share per part)}
   \keyfigure{€\,3.26}{a month for 20 one-hour sessions, always on: €\,63.05}
-  \keyfigure{19 → 0}{forbidden targets a build can reach, before and after hardening}
+  \keyfigure{19 → 0}{internal ports open to a build, before and after hardening}
 }
 
 \callout{lessons}{560,306}{251mm}{5}{Lessons learned}{\small
@@ -78,7 +79,7 @@
   Still open: a single control plane, no MFA.
 }
 
-\draw[leader] ([shift={(8,-4)}]problem.south west) |- (at hetzner);
+\draw[leader] ([shift={(0.7,-4)}]problem.south west) |- (at hetzner);
 \draw[leader] (lessons no.north) |- (volume.east);
 
 \node[anchor=south west, inner sep=0, text width=521mm] at (290,20)
