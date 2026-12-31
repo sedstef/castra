@@ -446,3 +446,13 @@ Needed once:
    `backup_nextcloud_user` is the user name, not the e-mail address.
 
 To revoke the access, delete the app password in Nextcloud.
+
+## License
+
+Copyright (C) 2026 Stefan Sedelmaier
+
+The code is licensed under the [GNU Affero General Public License v3.0](LICENSE) or any later version (`AGPL-3.0-or-later`).
+The documentation in `docs/` and `description.*` is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Not covered: the FH JOANNEUM logo, the poster template and the poster design based on them (`poster/`).
+All rights to them remain with their owners.
